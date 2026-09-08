@@ -1,4 +1,5 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
+import type { Mock } from 'vitest';
 import type { LogRecordProcessor } from '@opentelemetry/sdk-logs';
 
 import { SelfFlushingLogRecordProcessor } from '../logs/self-flushing-processor';
@@ -26,10 +27,10 @@ const emit = (processor: LogRecordProcessor, times: number): void => {
   }
 };
 
-let schedule: ReturnType<typeof vi.fn>;
+let schedule: Mock<(promise: Promise<unknown>) => void>;
 
 beforeEach(() => {
-  schedule = vi.fn();
+  schedule = vi.fn<(promise: Promise<unknown>) => void>();
 });
 
 describe('SelfFlushingLogRecordProcessor', () => {

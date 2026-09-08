@@ -13,8 +13,8 @@ import type { DiagnosticHandler, ExporterTarget, ScheduleBackgroundWork } from '
 
 interface BuildProviderOptions {
   serviceName: string;
-  serviceVersion?: string;
-  environment?: string;
+  serviceVersion: string;
+  environment: string;
   targets: ExporterTarget[];
   scheduleBackgroundWork: ScheduleBackgroundWork;
   onDiagnostic: DiagnosticHandler;
@@ -66,8 +66,8 @@ export const buildLoggerProvider = (options: BuildProviderOptions): LoggerProvid
   return new LoggerProvider({
     resource: resourceFromAttributes({
       [ATTR_SERVICE_NAME]: options.serviceName,
-      [ATTR_SERVICE_VERSION]: options.serviceVersion ?? 'unknown',
-      [ATTR_DEPLOYMENT_ENVIRONMENT_NAME]: options.environment ?? 'unknown',
+      [ATTR_SERVICE_VERSION]: options.serviceVersion,
+      [ATTR_DEPLOYMENT_ENVIRONMENT_NAME]: options.environment,
     }),
     processors,
   });

@@ -1,7 +1,7 @@
 import type { Logger as OtelLogger } from '@opentelemetry/api-logs';
 
 import { SEVERITY_NUMBER, SEVERITY_ORDER, SEVERITY_TEXT } from './severity';
-import type { ErrorHandler, LogContext, LogLevel, Logger } from './types';
+import type { ErrorHandler, LogContext, LogLevel, LogMirror, Logger } from './types';
 
 /** Oversized records cause the whole export batch to be rejected, not just the record. */
 const MAX_STACK_CHARS = 8_192;
@@ -38,12 +38,7 @@ interface LoggerFactoryOptions {
   resolveOtelLogger: (name: string) => OtelLogger | undefined;
   onError?: ErrorHandler;
   /** Console output belongs to the host, not the library. */
-  mirror?: (
-    level: LogLevel,
-    prefix: string,
-    message: string,
-    data?: Record<string, unknown>
-  ) => void;
+  mirror?: LogMirror;
 }
 
 /**
@@ -101,7 +96,9 @@ export const createLoggerFactory = (options: LoggerFactoryOptions) => {
       const isErrorObject = error instanceof Error;
       const message = isErrorObject ? error.message : error;
 
-      options.mirror?.('error', prefix, message, data);
+      // Hand over the Error itself: hosts print stacks to their log drain, and
+      // a message-only line makes a crash look trivial.
+      options.mirror?.('error', prefix, message, data, isErrorObject ? error : undefined);
 
       emit('error', message, {
         ...(isErrorObject

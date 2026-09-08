@@ -54,7 +54,9 @@ export type LogMirror = (
   level: LogLevel,
   prefix: string,
   message: string,
-  data?: Record<string, unknown>
+  data?: Record<string, unknown>,
+  /** The original Error when there was one, so hosts can print a stack. */
+  error?: unknown
 ) => void;
 
 /** Optional vendor hook for richer error capture alongside the OTel record. */
@@ -72,7 +74,12 @@ export interface ObservabilityConfig {
   environment?: string;
   /** Master switch. When false the package is inert but still returns loggers. */
   enabled?: boolean;
-  /** Minimum severity exported. Console output is the host's business. */
+  /**
+   * Minimum severity exported. Defaults to `info` — see DEFAULT_CONFIG.
+   *
+   * Validate host input with `parseLogLevel` before passing it: an unparseable
+   * value should be reported by the host, not silently coerced here.
+   */
   logLevel?: LogLevel;
   exporters: ExporterTarget[];
   urlGuard?: UrlGuard;

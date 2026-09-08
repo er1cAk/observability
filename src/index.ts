@@ -2,12 +2,14 @@ import { logs } from '@opentelemetry/api-logs';
 import type { Logger as OtelLogger } from '@opentelemetry/api-logs';
 import type { LoggerProvider } from '@opentelemetry/sdk-logs';
 
+import { resolveConfig } from './config';
 import { buildLoggerProvider } from './logs/provider';
 import { createLoggerFactory } from './logger';
 import { getRegistered, setRegistered } from './provider-registry';
-import { parseLogLevel } from './severity';
-import type { LogContext, LogLevel, Observability, ObservabilityConfig } from './types';
+import type { LogContext, Observability, ObservabilityConfig } from './types';
 
+export { DEFAULT_CONFIG, resolveConfig } from './config';
+export { parseLogLevel } from './severity';
 export type {
   ExporterTarget,
   LogContext,
@@ -19,12 +21,6 @@ export type {
 } from './types';
 
 const LOGGER_PROVIDER_KEY = 'logs.provider';
-const DEFAULT_FLUSH_TIMEOUT_MS = 3000;
-
-/** Detached promise — correct for long-lived processes and safe everywhere. */
-const defaultSchedule = (promise: Promise<unknown>): void => {
-  void promise.catch(() => {});
-};
 
 const noopDiagnostic = (): void => {};
 
@@ -37,12 +33,12 @@ const noopDiagnostic = (): void => {};
  * build and makes it unfixable without a rebuild. Resolving config is the
  * host's job.
  */
-export const createObservability = (config: ObservabilityConfig): Observability => {
+export const createObservability = (overrides: ObservabilityConfig): Observability => {
+  // One merge point. Defaults live in DEFAULT_CONFIG; the host overrides what
+  // it cares about and nothing is defaulted at a use site.
+  const config = resolveConfig(overrides);
   const onDiagnostic = config.onDiagnostic ?? noopDiagnostic;
-  const scheduleBackgroundWork = config.scheduleBackgroundWork ?? defaultSchedule;
-  const flushTimeoutMs = config.flushTimeoutMs ?? DEFAULT_FLUSH_TIMEOUT_MS;
-  const minLevel: LogLevel = parseLogLevel(config.logLevel) ?? 'info';
-  const enabled = config.enabled ?? true;
+  const { scheduleBackgroundWork, flushTimeoutMs, enabled, logLevel: minLevel } = config;
 
   const loggerCache = new Map<string, OtelLogger>();
   let providerMissingWarned = false;
@@ -87,8 +83,8 @@ export const createObservability = (config: ObservabilityConfig): Observability 
     const targets = config.exporters.map((t) => `${t.signal}→${t.url}`).join(', ');
     onDiagnostic(
       'info',
-      `ready: service=${config.serviceName} version=${config.serviceVersion ?? 'unknown'} ` +
-        `env=${config.environment ?? 'unknown'} level=${minLevel} targets=[${targets}]`
+      `ready: service=${config.serviceName} version=${config.serviceVersion} ` +
+        `env=${config.environment} level=${minLevel} targets=[${targets}]`
     );
   };
 
@@ -97,11 +93,14 @@ export const createObservability = (config: ObservabilityConfig): Observability 
     if (!provider) {
       if (!providerMissingWarned) {
         providerMissingWarned = true;
+        // "Deliberately off" and "unexpectedly broken" must not read the same.
         onDiagnostic(
-          'warn',
-          'no logger provider registered — records are being dropped. ' +
-            'createObservability() has not run in this process, or ran in a module ' +
-            'instance that did not share globalThis.'
+          enabled ? 'warn' : 'info',
+          enabled
+            ? 'no logger provider registered — records are being dropped. ' +
+                'createObservability() has not run in this process, or ran in a ' +
+                'module instance that did not share globalThis.'
+            : 'export disabled — records go to host output only'
         );
       }
       return undefined;
