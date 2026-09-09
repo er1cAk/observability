@@ -40,7 +40,9 @@
     "./adapters/vercel": "./src/adapters/vercel.ts",
     "./adapters/next": "./src/adapters/next.ts",
     "./adapters/noop": "./src/adapters/noop.ts",
-    "./presets/posthog": "./src/presets/posthog.ts"
+    "./presets/posthog": "./src/presets/posthog.ts",
+    "./presets/node": "./src/presets/node.ts",
+    "./presets/vercel": "./src/presets/vercel.ts"
   },
   "author": "Erik Dvorcak",
   "license": "MIT"

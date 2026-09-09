@@ -139,10 +139,14 @@ export const createObservability = (overrides: ObservabilityConfig): Observabili
 
   return {
     createLogger,
-    captureError: (error, context) => {
+    captureError: (error, context, data) => {
       const name = context?.logger ?? 'error';
+      // Structured data matters most here: the process-level handlers that call
+      // this report failures nobody wrote a catch for, so they have the least
+      // context available by definition.
       createLogger(name, context as LogContext).error(
-        error instanceof Error ? error : String(error)
+        error instanceof Error ? error : String(error),
+        data
       );
     },
     flush,

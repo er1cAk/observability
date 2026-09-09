@@ -96,7 +96,11 @@ export interface ObservabilityConfig {
 
 export interface Observability {
   createLogger: (name: string, context?: LogContext | (() => LogContext)) => Logger;
-  captureError: (error: unknown, context?: LogContext & { logger?: string }) => void;
+  captureError: (
+    error: unknown,
+    context?: LogContext & { logger?: string },
+    data?: Record<string, unknown>
+  ) => void;
   flush: () => Promise<void>;
   shutdown: () => Promise<void>;
   isEnabled: () => boolean;
