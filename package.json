@@ -6,10 +6,14 @@
   "types": "src/index.ts",
   "description": "Vendor- and platform-agnostic OpenTelemetry pipeline. Core depends only on @opentelemetry/*; platform and vendor code lives behind subpath exports.",
   "dependencies": {
+    "@opentelemetry/api": "^1.9.0",
     "@opentelemetry/api-logs": "^0.211.0",
+    "@opentelemetry/context-async-hooks": "^2.5.0",
     "@opentelemetry/exporter-logs-otlp-http": "^0.211.0",
+    "@opentelemetry/exporter-trace-otlp-http": "^0.211.0",
     "@opentelemetry/resources": "^2.5.0",
     "@opentelemetry/sdk-logs": "^0.211.0",
+    "@opentelemetry/sdk-trace-base": "^2.5.0",
     "@opentelemetry/semantic-conventions": "^1.39.0"
   },
   "peerDependencies": {
@@ -41,6 +45,7 @@
     "./adapters/next": "./src/adapters/next.ts",
     "./adapters/noop": "./src/adapters/noop.ts",
     "./presets/posthog": "./src/presets/posthog.ts",
+    "./trace-ids": "./src/traces/trace-ids.ts",
     "./presets/node": "./src/presets/node.ts",
     "./presets/vercel": "./src/presets/vercel.ts"
   },

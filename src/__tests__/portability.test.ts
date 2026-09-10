@@ -12,7 +12,7 @@ import { join } from 'node:path';
  * boundary is easy to erode with one convenience import, so it is asserted
  * rather than assumed.
  */
-const CORE_DIRS = ['logs', 'errors'];
+const CORE_DIRS = ['logs', 'traces', 'errors'];
 const COUPLED_DIRS = ['adapters', 'presets'];
 const FORBIDDEN = ['next', '@vercel/functions', 'posthog-node', 'posthog-js', 'inngest'];
 

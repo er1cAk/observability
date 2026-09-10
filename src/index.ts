@@ -1,26 +1,41 @@
+import { trace } from '@opentelemetry/api';
+import type { Tracer } from '@opentelemetry/api';
 import { logs } from '@opentelemetry/api-logs';
 import type { Logger as OtelLogger } from '@opentelemetry/api-logs';
 import type { LoggerProvider } from '@opentelemetry/sdk-logs';
+import type { BasicTracerProvider } from '@opentelemetry/sdk-trace-base';
 
 import { resolveConfig } from './config';
 import { buildLoggerProvider } from './logs/provider';
 import { createLoggerFactory } from './logger';
 import { getRegistered, setRegistered } from './provider-registry';
+import { buildTracerProvider } from './traces/provider';
+import { createSpanRecorder, createSpanRunner } from './traces/span';
+import type { OverridableIdGenerator } from './traces/id-generator';
 import type { LogContext, Observability, ObservabilityConfig } from './types';
 
 export { DEFAULT_CONFIG, resolveConfig } from './config';
 export { parseLogLevel } from './severity';
+export { deriveTraceIdentity, rootSpanIdFromTraceId, traceIdFromUuid } from './traces/trace-ids';
 export type {
+  AttributeRecorder,
   ExporterTarget,
   LogContext,
   LogLevel,
   Logger,
   Observability,
   ObservabilityConfig,
+  RecordedSpan,
   ScheduleBackgroundWork,
+  SpanOptions,
 } from './types';
 
 const LOGGER_PROVIDER_KEY = 'logs.provider';
+const TRACER_PROVIDER_KEY = 'traces.provider';
+const ID_GENERATOR_KEY = 'traces.id-generator';
+
+/** Matches the tracer name to the service so spans are attributable at a glance. */
+const TRACER_SCOPE = 'matchig.observability';
 
 const noopDiagnostic = (): void => {};
 
@@ -48,7 +63,12 @@ export const createObservability = (overrides: ObservabilityConfig): Observabili
       onDiagnostic('info', 'disabled by configuration — export is off');
       return;
     }
-    if (getRegistered<LoggerProvider>(LOGGER_PROVIDER_KEY)) return;
+    if (
+      getRegistered<LoggerProvider>(LOGGER_PROVIDER_KEY) ??
+      getRegistered<BasicTracerProvider>(TRACER_PROVIDER_KEY)
+    ) {
+      return;
+    }
 
     const rejected = config.exporters
       .map((target) => ({ target, verdict: config.urlGuard?.(target.url) ?? true }))
@@ -61,22 +81,37 @@ export const createObservability = (overrides: ObservabilityConfig): Observabili
       return;
     }
 
-    const provider = buildLoggerProvider({
+    const providerOptions = {
       serviceName: config.serviceName,
       serviceVersion: config.serviceVersion,
       environment: config.environment,
       targets: config.exporters,
       scheduleBackgroundWork,
       onDiagnostic,
-    });
+    };
 
-    if (!provider) {
-      onDiagnostic('warn', 'no log exporters configured — export is off');
+    // Each signal is independent: a host may export logs, traces, or both, and
+    // one being unconfigured must not disable the other.
+    const provider = buildLoggerProvider(providerOptions);
+    const tracerProvider = buildTracerProvider(providerOptions);
+
+    if (!provider && !tracerProvider) {
+      onDiagnostic('warn', 'no exporters configured — export is off');
       return;
     }
 
-    setRegistered(LOGGER_PROVIDER_KEY, provider);
-    logs.setGlobalLoggerProvider(provider);
+    if (provider) {
+      setRegistered(LOGGER_PROVIDER_KEY, provider);
+      logs.setGlobalLoggerProvider(provider);
+    }
+
+    if (tracerProvider) {
+      setRegistered(TRACER_PROVIDER_KEY, tracerProvider.provider);
+      setRegistered(ID_GENERATOR_KEY, tracerProvider.idGenerator);
+      // Also makes the global `trace.getTracer()` live, which is how leaf
+      // packages emit spans without depending on this one.
+      trace.setGlobalTracerProvider(tracerProvider.provider);
+    }
 
     // Reported on SUCCESS, not only on failure. Silence that means "healthy" is
     // indistinguishable from silence that means "never initialised".
@@ -114,6 +149,14 @@ export const createObservability = (overrides: ObservabilityConfig): Observabili
     return logger;
   };
 
+  /**
+   * Unlike loggers, no warning fires when this is absent: `withSpan` still
+   * times the work and still reports it if slow. A missing tracer degrades the
+   * detail available, not the signal itself.
+   */
+  const resolveTracer = (): Tracer | undefined =>
+    getRegistered<BasicTracerProvider>(TRACER_PROVIDER_KEY)?.getTracer(TRACER_SCOPE);
+
   init();
 
   const createLogger = createLoggerFactory({
@@ -123,11 +166,25 @@ export const createObservability = (overrides: ObservabilityConfig): Observabili
     mirror: config.mirror,
   });
 
+  const resolveIdGenerator = (): OverridableIdGenerator | undefined =>
+    getRegistered<OverridableIdGenerator>(ID_GENERATOR_KEY);
+
+  const spanRunnerOptions = {
+    resolveTracer,
+    resolveIdGenerator,
+    createLogger: (name: string) => createLogger(name),
+    slowThresholdMs: config.slowThresholdMs,
+  };
+
+  const withSpan = createSpanRunner(spanRunnerOptions);
+  const recordSpan = createSpanRecorder(spanRunnerOptions);
+
   const flush = async (): Promise<void> => {
     try {
       await Promise.race([
         Promise.allSettled([
           getRegistered<LoggerProvider>(LOGGER_PROVIDER_KEY)?.forceFlush(),
+          getRegistered<BasicTracerProvider>(TRACER_PROVIDER_KEY)?.forceFlush(),
           config.onFlush?.(),
         ]),
         new Promise<void>((resolve) => setTimeout(resolve, flushTimeoutMs)),
@@ -149,18 +206,28 @@ export const createObservability = (overrides: ObservabilityConfig): Observabili
         data
       );
     },
+    withSpan,
+    recordSpan,
     flush,
     shutdown: async (): Promise<void> => {
       const provider = getRegistered<LoggerProvider>(LOGGER_PROVIDER_KEY);
-      if (!provider) return;
+      const tracerProvider = getRegistered<BasicTracerProvider>(TRACER_PROVIDER_KEY);
+      if (!provider && !tracerProvider) return;
       try {
-        await provider.shutdown();
+        // Settled, not `all`: one provider failing to drain must not strand the
+        // other, and shutdown usually runs on a signal with little time left.
+        await Promise.allSettled([provider?.shutdown(), tracerProvider?.shutdown()]);
         setRegistered(LOGGER_PROVIDER_KEY, undefined);
+        setRegistered(TRACER_PROVIDER_KEY, undefined);
+        setRegistered(ID_GENERATOR_KEY, undefined);
         loggerCache.clear();
       } catch {
         // Silent fail on shutdown.
       }
     },
-    isEnabled: () => enabled && getRegistered<LoggerProvider>(LOGGER_PROVIDER_KEY) !== undefined,
+    isEnabled: () =>
+      enabled &&
+      (getRegistered<LoggerProvider>(LOGGER_PROVIDER_KEY) !== undefined ||
+        getRegistered<BasicTracerProvider>(TRACER_PROVIDER_KEY) !== undefined),
   };
 };

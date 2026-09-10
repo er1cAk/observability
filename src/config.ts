@@ -17,7 +17,8 @@ type DefaultedKeys =
   | 'flushTimeoutMs'
   | 'serviceVersion'
   | 'environment'
-  | 'scheduleBackgroundWork';
+  | 'scheduleBackgroundWork'
+  | 'slowThresholdMs';
 
 export type Defaults = Required<Pick<ObservabilityConfig, DefaultedKeys>>;
 
@@ -40,6 +41,12 @@ export const DEFAULT_CONFIG: Defaults = {
   environment: 'unknown',
   /** Safe everywhere; hosts on serverless platforms should override. */
   scheduleBackgroundWork: noopScheduler,
+  /**
+   * High enough that ordinary work stays quiet, low enough to catch anything a
+   * user would notice waiting for. Per-call overrides suit operations with
+   * genuinely different expectations, like AI generation.
+   */
+  slowThresholdMs: 2000,
 };
 
 export type ResolvedConfig = ObservabilityConfig & Defaults;
