@@ -28,6 +28,7 @@ export type {
   RecordedSpan,
   ScheduleBackgroundWork,
   SpanOptions,
+  TraceFilter,
 } from './types';
 
 const LOGGER_PROVIDER_KEY = 'logs.provider';
@@ -88,6 +89,7 @@ export const createObservability = (overrides: ObservabilityConfig): Observabili
       targets: config.exporters,
       scheduleBackgroundWork,
       onDiagnostic,
+      traceFilter: config.traceFilter,
     };
 
     // Each signal is independent: a host may export logs, traces, or both, and

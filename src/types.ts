@@ -1,4 +1,5 @@
 import type { SeverityNumber } from '@opentelemetry/api-logs';
+import type { ReadableSpan } from '@opentelemetry/sdk-trace-base';
 
 /** Severity levels this package understands, lowest first. */
 export type LogLevel = 'debug' | 'info' | 'warn' | 'error';
@@ -68,6 +69,46 @@ export type ErrorHandler = (error: unknown, context: LogContext & { logger: stri
  */
 export type UrlGuard = (url: string) => true | string;
 
+/**
+ * Which spans are worth paying for.
+ *
+ * Registering a global tracer provider does not only switch on the spans a
+ * project writes — it switches on every span its dependencies write. Next.js
+ * and better-auth both instrument themselves unconditionally and offer no way
+ * to turn it off, and neither charges for the result. So the host needs a way
+ * to say what it declines to export.
+ *
+ * Policy lives with the host, not here: this package has no business knowing
+ * which of an application's routes matter. It supplies the two mechanisms and
+ * nothing else.
+ */
+export interface TraceFilter {
+  /**
+   * Drop the **entire trace** for an inbound request to this path.
+   *
+   * Evaluated once, at sampling time, against the root server span's requested
+   * path with any query string removed. Because the decision happens before the
+   * span exists, everything started underneath it is dropped too — including
+   * spans from libraries this package knows nothing about. Use it for routes
+   * whose traces are never interesting: redirects, health checks, sign-in
+   * pages, anything an uptime monitor hits on a timer.
+   */
+  ignorePath?: (path: string) => boolean;
+  /**
+   * Drop **one finished span**, leaving the rest of its trace intact.
+   *
+   * For framework plumbing that sits in the middle of work worth keeping. Match
+   * on stable identifiers — `next.span_type` holds Next.js's own enum values,
+   * whereas the readable name is cosmetic and gets reworded between releases —
+   * and prefer `instrumentationScope.name` to identify the library.
+   *
+   * Drop leaves, or drop entire subtrees. A dropped span whose children survive
+   * orphans them: they point at a parent that was never exported, and a backend
+   * that renders traces as a tree may not show them at all.
+   */
+  ignoreSpan?: (span: ReadableSpan) => boolean;
+}
+
 export interface ObservabilityConfig {
   serviceName: string;
   serviceVersion?: string;
@@ -100,6 +141,13 @@ export interface ObservabilityConfig {
    * so slow work stays visible even if trace export regresses.
    */
   slowThresholdMs?: number;
+  /**
+   * Which spans to export. Omitted means every span every dependency emits.
+   *
+   * Not a default this package will choose for a host: silently discarding
+   * telemetry nobody asked to lose is worse than an avoidable bill.
+   */
+  traceFilter?: TraceFilter;
 }
 
 /**

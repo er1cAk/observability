@@ -3,16 +3,23 @@ import { AsyncLocalStorageContextManager } from '@opentelemetry/context-async-ho
 import { OTLPTraceExporter } from '@opentelemetry/exporter-trace-otlp-http';
 import { resourceFromAttributes } from '@opentelemetry/resources';
 import { BasicTracerProvider, BatchSpanProcessor } from '@opentelemetry/sdk-trace-base';
-import type { SpanExporter } from '@opentelemetry/sdk-trace-base';
+import type { SpanExporter, SpanProcessor } from '@opentelemetry/sdk-trace-base';
 import {
   ATTR_DEPLOYMENT_ENVIRONMENT_NAME,
   ATTR_SERVICE_NAME,
   ATTR_SERVICE_VERSION,
 } from '@opentelemetry/semantic-conventions';
 
+import { FilteringSpanProcessor } from './filtering-processor';
 import { OverridableIdGenerator } from './id-generator';
+import { createTraceSampler } from './sampler';
 import { SelfFlushingSpanProcessor } from './self-flushing-processor';
-import type { DiagnosticHandler, ExporterTarget, ScheduleBackgroundWork } from '../types';
+import type {
+  DiagnosticHandler,
+  ExporterTarget,
+  ScheduleBackgroundWork,
+  TraceFilter,
+} from '../types';
 
 interface BuildTracerProviderOptions {
   serviceName: string;
@@ -21,6 +28,8 @@ interface BuildTracerProviderOptions {
   targets: ExporterTarget[];
   scheduleBackgroundWork: ScheduleBackgroundWork;
   onDiagnostic: DiagnosticHandler;
+  /** Volume control. Omitted means export every span any library emits. */
+  traceFilter?: TraceFilter;
 }
 
 /**
@@ -85,6 +94,8 @@ export const buildTracerProvider = (
 
   ensureContextManager(options.onDiagnostic);
 
+  const ignoreSpan = options.traceFilter?.ignoreSpan;
+
   const spanProcessors = traceTargets.map((target) => {
     const exporter = withFailureReporting(
       new OTLPTraceExporter({ url: target.url, headers: target.headers }),
@@ -92,13 +103,19 @@ export const buildTracerProvider = (
     );
 
     // Batched for efficiency, self-flushing for reliability.
-    return new SelfFlushingSpanProcessor(
-      new BatchSpanProcessor(exporter),
-      options.scheduleBackgroundWork
-    );
+    const batched: SpanProcessor = new BatchSpanProcessor(exporter);
+
+    // Filtering wraps the batch processor rather than the reverse, so a dropped
+    // span is discarded *before* it reaches the queue — it never occupies batch
+    // capacity and never triggers a flush of its own.
+    const filtered = ignoreSpan ? new FilteringSpanProcessor(batched, ignoreSpan) : batched;
+
+    return new SelfFlushingSpanProcessor(filtered, options.scheduleBackgroundWork);
   });
 
   const idGenerator = new OverridableIdGenerator();
+
+  const ignorePath = options.traceFilter?.ignorePath;
 
   const provider = new BasicTracerProvider({
     resource: resourceFromAttributes({
@@ -108,6 +125,9 @@ export const buildTracerProvider = (
     }),
     spanProcessors,
     idGenerator,
+    // Left undefined when the host declares no paths, so the SDK keeps its own
+    // default (AlwaysOn) rather than this package inventing a sampling policy.
+    ...(ignorePath ? { sampler: createTraceSampler({ ignorePath }) } : {}),
   });
 
   return { provider, idGenerator };
