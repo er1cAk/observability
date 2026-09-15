@@ -2,12 +2,23 @@
 
 ## 1.0.1
 
-Metadata only — no code change. `dist/` is byte-identical to 1.0.0.
+### Fixed
 
-Adds `repository`, `bugs` and `homepage`. 1.0.0 shipped without them because the
-package still lived in a private monorepo, so npm had no source to link to. It now
-has its own public repository at
-[er1cAk/observability](https://github.com/er1cAk/observability).
+- **`adapters/next` could not be imported outside a bundler.** It imported
+  `after` from the bare specifier `next/server`, and `next` ships no `exports`
+  map — so Node's ESM resolver cannot resolve it, because extension guessing
+  applies only to relative paths. Inside a bundler it resolved either way, which
+  is why this survived while the package was consumed as TypeScript source: the
+  host's bundler did the work. Published as ESM it broke the moment anything
+  imported the adapter *unbundled* — a consumer's unit tests, a script, a
+  standalone worker. Now imported as `next/server.js`, which resolves under both.
+
+### Added
+
+- `repository`, `bugs` and `homepage`. 1.0.0 shipped without them because the
+  package still lived in a private monorepo, so npm had no source to link to. It
+  now has its own public repository at
+  [er1cAk/observability](https://github.com/er1cAk/observability).
 
 ## 1.0.0
 

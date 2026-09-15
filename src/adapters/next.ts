@@ -1,4 +1,15 @@
-import { after } from 'next/server';
+/**
+ * Imported with the explicit `.js` extension on purpose.
+ *
+ * `next` ships no `exports` map, so under Node's ESM resolver the bare
+ * specifier `next/server` cannot be resolved — extension guessing only applies
+ * to relative paths. Inside a bundler it works either way, which is why this
+ * went unnoticed while the package was consumed as TypeScript source: the host's
+ * bundler resolved it. Published as ESM, it broke the moment anything imported
+ * this adapter *outside* a bundler — a consumer's unit tests, a script, a
+ * standalone worker.
+ */
+import { after } from 'next/server.js';
 
 import { noopScheduler } from './noop';
 import type { Observability, ScheduleBackgroundWork } from '../types';
