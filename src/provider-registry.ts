@@ -7,9 +7,16 @@
  * is dropped with no error — indistinguishable from a working pipeline.
  *
  * `Symbol.for` resolves to the same key across module copies in a process, so
- * storing here is immune to that split regardless of how the host bundles.
+ * storing here is immune to that split regardless of how the host bundles. It is
+ * also what makes shipping ESM and CJS side by side safe: the two copies of this
+ * module share one registry rather than each initialising its own providers.
+ *
+ * The major version is part of the key on purpose. The symbol registry is global
+ * to the process, so without it two major versions of this package — one direct,
+ * one transitive — would share a registry and overwrite each other's providers,
+ * which is precisely the failure this file exists to prevent.
  */
-const REGISTRY_KEY = Symbol.for('matchig.observability.registry');
+const REGISTRY_KEY = Symbol.for('@er1c/observability:v1');
 
 type Registry = Record<string, unknown>;
 

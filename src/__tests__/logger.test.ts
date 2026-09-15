@@ -158,3 +158,18 @@ describe('error handler', () => {
     expect(emitted).toHaveLength(0);
   });
 });
+
+describe('log and info', () => {
+  it('are the same call, so neither name is a trap', () => {
+    // Both exist because neither is universal — `console` uses `log`, pino and
+    // winston use `info`. Shipping one and not the other means every consumer
+    // finds the missing half at runtime.
+    const logger = factory('debug')('test');
+
+    logger.log('via log');
+    logger.info('via info');
+
+    expect(levels()).toEqual(['INFO', 'INFO']);
+    expect(emitted.map((r) => r.body)).toEqual(['via log', 'via info']);
+  });
+});

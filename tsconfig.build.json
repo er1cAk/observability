@@ -1,0 +1,35 @@
+{
+  "$schema": "https://json.schemastore.org/tsconfig",
+  "compilerOptions": {
+    /**
+     * Deliberately does not extend the workspace base.
+     *
+     * That config is written for applications: it sets `declaration: false`, so a
+     * library extending it can emit no types at all, and it includes the DOM libs,
+     * which would let a browser-only global compile here and then fail at runtime
+     * in the Node processes this package actually targets.
+     *
+     * Resolution is `Bundler`, not `NodeNext`. This config only has to resolve
+     * *source* files so tsup can roll the declarations up; how a consumer
+     * resolves the published package is decided by the `exports` map, and is
+     * verified for real by `attw --pack`. `NodeNext` here would demand explicit
+     * `.js` extensions on every relative import — churn across the whole source
+     * tree that never reaches the output, since the bundled `.d.ts` has no
+     * relative imports left in it.
+     */
+    "lib": ["ES2022"],
+    "target": "ES2022",
+    "module": "ESNext",
+    "moduleResolution": "Bundler",
+    "declaration": true,
+    "strict": true,
+    "noUncheckedIndexedAccess": true,
+    "isolatedModules": true,
+    "esModuleInterop": true,
+    "skipLibCheck": true,
+    "forceConsistentCasingInFileNames": true,
+    "noEmit": true
+  },
+  "include": ["src/**/*.ts"],
+  "exclude": ["src/__tests__/**"]
+}

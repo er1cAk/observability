@@ -117,8 +117,12 @@ export const createLoggerFactory = (options: LoggerFactoryOptions) => {
       }
     };
 
+    const info = (message: string, data?: Record<string, unknown>): void =>
+      write('info', message, data);
+
     return {
-      log: (message, data) => write('info', message, data),
+      log: info,
+      info,
       debug: (message, data) => write('debug', message, data),
       warn: (message, data) => write('warn', message, data),
       error: handleError,

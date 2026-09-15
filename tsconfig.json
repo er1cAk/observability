@@ -1,10 +1,18 @@
 {
   "$schema": "https://json.schemastore.org/tsconfig",
-  "extends": "@matchig/typescript-config/base.json",
-  "include": ["**/*.ts"],
-  "exclude": ["node_modules"],
+  /**
+   * Editor and test config. Extends the build config rather than the workspace
+   * base so the package has no monorepo dependency of its own — it has to be
+   * buildable and type-checkable from a bare checkout once published.
+   *
+   * The only differences from the build config are that tests are included and
+   * incremental output is on, both of which are local-development concerns.
+   */
+  "extends": "./tsconfig.build.json",
   "compilerOptions": {
     "incremental": true,
-    "tsBuildInfoFile": "./dist/.tsbuildinfo"
-  }
+    "tsBuildInfoFile": "./node_modules/.cache/tsbuildinfo"
+  },
+  "include": ["src/**/*.ts", "tsup.config.ts", "vitest.config.mts"],
+  "exclude": ["node_modules", "dist"]
 }

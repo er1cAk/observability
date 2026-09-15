@@ -1,10 +1,128 @@
 {
-  "name": "@matchig/observability",
+  "name": "@er1c/observability",
   "version": "1.0.0",
-  "private": true,
-  "main": "src/index.ts",
-  "types": "src/index.ts",
-  "description": "Vendor- and platform-agnostic OpenTelemetry pipeline. Core depends only on @opentelemetry/*; platform and vendor code lives behind subpath exports.",
+  "description": "Vendor- and platform-agnostic OpenTelemetry pipeline for logs and traces. Batched export that survives serverless freezes, with every vendor and platform concern behind a seam.",
+  "keywords": [
+    "opentelemetry",
+    "otel",
+    "observability",
+    "logging",
+    "tracing",
+    "otlp",
+    "serverless",
+    "nextjs",
+    "vercel",
+    "posthog"
+  ],
+  "license": "MIT",
+  "author": "Erik Dvorcak",
+  "type": "module",
+  "sideEffects": false,
+  "engines": {
+    "node": ">=20"
+  },
+  "files": [
+    "dist",
+    "README.md",
+    "LICENSE",
+    "CHANGELOG.md"
+  ],
+  "publishConfig": {
+    "access": "public"
+  },
+  "main": "./dist/index.cjs",
+  "module": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "exports": {
+    ".": {
+      "import": {
+        "types": "./dist/index.d.ts",
+        "default": "./dist/index.js"
+      },
+      "require": {
+        "types": "./dist/index.d.cts",
+        "default": "./dist/index.cjs"
+      }
+    },
+    "./adapters/vercel": {
+      "import": {
+        "types": "./dist/adapters/vercel.d.ts",
+        "default": "./dist/adapters/vercel.js"
+      },
+      "require": {
+        "types": "./dist/adapters/vercel.d.cts",
+        "default": "./dist/adapters/vercel.cjs"
+      }
+    },
+    "./adapters/next": {
+      "import": {
+        "types": "./dist/adapters/next.d.ts",
+        "default": "./dist/adapters/next.js"
+      },
+      "require": {
+        "types": "./dist/adapters/next.d.cts",
+        "default": "./dist/adapters/next.cjs"
+      }
+    },
+    "./adapters/noop": {
+      "import": {
+        "types": "./dist/adapters/noop.d.ts",
+        "default": "./dist/adapters/noop.js"
+      },
+      "require": {
+        "types": "./dist/adapters/noop.d.cts",
+        "default": "./dist/adapters/noop.cjs"
+      }
+    },
+    "./presets/posthog": {
+      "import": {
+        "types": "./dist/presets/posthog.d.ts",
+        "default": "./dist/presets/posthog.js"
+      },
+      "require": {
+        "types": "./dist/presets/posthog.d.cts",
+        "default": "./dist/presets/posthog.cjs"
+      }
+    },
+    "./presets/node": {
+      "import": {
+        "types": "./dist/presets/node.d.ts",
+        "default": "./dist/presets/node.js"
+      },
+      "require": {
+        "types": "./dist/presets/node.d.cts",
+        "default": "./dist/presets/node.cjs"
+      }
+    },
+    "./presets/vercel": {
+      "import": {
+        "types": "./dist/presets/vercel.d.ts",
+        "default": "./dist/presets/vercel.js"
+      },
+      "require": {
+        "types": "./dist/presets/vercel.d.cts",
+        "default": "./dist/presets/vercel.cjs"
+      }
+    },
+    "./trace-ids": {
+      "import": {
+        "types": "./dist/trace-ids.d.ts",
+        "default": "./dist/trace-ids.js"
+      },
+      "require": {
+        "types": "./dist/trace-ids.d.cts",
+        "default": "./dist/trace-ids.cjs"
+      }
+    },
+    "./package.json": "./package.json"
+  },
+  "scripts": {
+    "build": "tsup",
+    "typecheck": "tsc --noEmit -p tsconfig.build.json",
+    "test": "vitest run",
+    "lint:publish": "publint && attw --pack .",
+    "prepublishOnly": "pnpm run typecheck && pnpm run test && pnpm run build"
+  },
   "dependencies": {
     "@opentelemetry/api": "^1.9.0",
     "@opentelemetry/api-logs": "^0.211.0",
@@ -17,8 +135,8 @@
     "@opentelemetry/semantic-conventions": "^1.39.0"
   },
   "peerDependencies": {
-    "@vercel/functions": "*",
-    "next": "*"
+    "@vercel/functions": ">=2",
+    "next": ">=15"
   },
   "peerDependenciesMeta": {
     "@vercel/functions": {
@@ -28,27 +146,39 @@
       "optional": true
     }
   },
-  "scripts": {
-    "test": "vitest run"
-  },
   "devDependencies": {
-    "@matchig/typescript-config": "workspace:*",
-    "@types/node": "catalog:",
+    "@arethetypeswrong/cli": "^0.18.5",
+    "@types/node": "^24.9.1",
     "@vercel/functions": "^3.3.5",
-    "next": "catalog:",
-    "typescript": "catalog:",
-    "vitest": "catalog:"
+    "next": "^16.1.1",
+    "publint": "^0.3.24",
+    "tsup": "^8.5.1",
+    "typescript": "^5.9.3",
+    "vitest": "^4.0.16"
   },
-  "exports": {
-    ".": "./src/index.ts",
-    "./adapters/vercel": "./src/adapters/vercel.ts",
-    "./adapters/next": "./src/adapters/next.ts",
-    "./adapters/noop": "./src/adapters/noop.ts",
-    "./presets/posthog": "./src/presets/posthog.ts",
-    "./trace-ids": "./src/traces/trace-ids.ts",
-    "./presets/node": "./src/presets/node.ts",
-    "./presets/vercel": "./src/presets/vercel.ts"
-  },
-  "author": "Erik Dvorcak",
-  "license": "MIT"
+  "typesVersions": {
+    "*": {
+      "adapters/vercel": [
+        "./dist/adapters/vercel.d.ts"
+      ],
+      "adapters/next": [
+        "./dist/adapters/next.d.ts"
+      ],
+      "adapters/noop": [
+        "./dist/adapters/noop.d.ts"
+      ],
+      "presets/posthog": [
+        "./dist/presets/posthog.d.ts"
+      ],
+      "presets/node": [
+        "./dist/presets/node.d.ts"
+      ],
+      "presets/vercel": [
+        "./dist/presets/vercel.d.ts"
+      ],
+      "trace-ids": [
+        "./dist/trace-ids.d.ts"
+      ]
+    }
+  }
 }

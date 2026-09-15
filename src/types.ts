@@ -12,15 +12,33 @@ export interface LogContext {
 }
 
 export interface Logger {
+  /**
+   * Info severity. `log` and `info` are the same call.
+   *
+   * Both exist because neither name is universal: `console` and this package's
+   * original callers use `log`, while pino, winston and most structured loggers
+   * use `info`. Offering one and not the other means every consumer discovers
+   * the missing half the hard way.
+   */
   log: (message: string, data?: Record<string, unknown>) => void;
+  /** Info severity. Alias of `log`. */
+  info: (message: string, data?: Record<string, unknown>) => void;
   debug: (message: string, data?: Record<string, unknown>) => void;
   warn: (message: string, data?: Record<string, unknown>) => void;
   error: (error: Error | string, data?: Record<string, unknown>) => void;
 }
 
-/** A plain OTLP target. Vendor presets produce these; the core knows nothing else. */
+/**
+ * A plain OTLP target. Vendor presets produce these; the core knows nothing else.
+ *
+ * `metrics` is deliberately absent. It was once accepted here and silently
+ * ignored — no provider consumed it — which is the one failure this package is
+ * built to prevent. Narrowing the type means a metrics target is a compile error
+ * rather than a quiet no-op, and re-adding it once it is implemented is a minor
+ * version rather than a breaking one.
+ */
 export interface ExporterTarget {
-  signal: 'logs' | 'traces' | 'metrics';
+  signal: 'logs' | 'traces';
   url: string;
   headers?: Record<string, string>;
 }

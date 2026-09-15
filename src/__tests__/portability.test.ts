@@ -66,6 +66,27 @@ describe('package portability', () => {
     expect(offenders).toEqual([]);
   });
 
+  /**
+   * The package is Node-only, and this is the reason why.
+   *
+   * `AsyncLocalStorageContextManager` needs `async_hooks`, which edge, workerd
+   * and browser runtimes do not have. That is a deliberate boundary rather than
+   * an oversight, but it is only honest if it is also contained: were the import
+   * to spread beyond the trace pipeline, a host that uses logs alone would start
+   * failing on edge for no reason it could see.
+   */
+  it('confines the Node-only context manager to the trace pipeline', () => {
+    const importers = coreFiles.filter((file) =>
+      /from '@opentelemetry\/context-async-hooks'/.test(readFileSync(file, 'utf8'))
+    );
+
+    // Asserted, because `every` on an empty array passes vacuously: if the
+    // import were ever renamed, the check below would keep reporting success
+    // while guarding nothing.
+    expect(importers.length).toBeGreaterThan(0);
+    expect(importers.filter((file) => !file.includes('/traces/'))).toEqual([]);
+  });
+
   it('keeps every platform and vendor dependency behind a subpath export', () => {
     for (const dir of COUPLED_DIRS) {
       expect(readdirSync(join(srcRoot, dir)).some((f) => f.endsWith('.ts'))).toBe(true);

@@ -5,15 +5,21 @@ export interface PostHogPresetOptions {
   host: string;
   /** Project token — the public `phc_` key, not a personal `phx_` key. */
   apiKey: string;
-  /** Defaults to logs only; traces and metrics are opt-in. */
-  signals?: Array<'logs' | 'traces' | 'metrics'>;
+  /** Defaults to logs only; traces are opt-in. */
+  signals?: Array<'logs' | 'traces'>;
 }
 
-/** PostHog's OTLP paths, current as of 2026-09. */
-const PATHS: Record<'logs' | 'traces' | 'metrics', string> = {
+/**
+ * PostHog's OTLP paths, current as of 2026-09.
+ *
+ * PostHog also exposes `/i/v1/metrics`, deliberately not offered here: this
+ * package has no metrics provider, so returning that target would produce a
+ * configuration that looks correct and exports nothing. It was exactly that
+ * before, and nothing reported the loss.
+ */
+const PATHS: Record<'logs' | 'traces', string> = {
   logs: '/i/v1/logs',
   traces: '/i/v1/traces',
-  metrics: '/i/v1/metrics',
 };
 
 /**

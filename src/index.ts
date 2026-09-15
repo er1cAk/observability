@@ -35,8 +35,8 @@ const LOGGER_PROVIDER_KEY = 'logs.provider';
 const TRACER_PROVIDER_KEY = 'traces.provider';
 const ID_GENERATOR_KEY = 'traces.id-generator';
 
-/** Matches the tracer name to the service so spans are attributable at a glance. */
-const TRACER_SCOPE = 'matchig.observability';
+/** Instrumentation scope for spans this package emits on the host's behalf. */
+const TRACER_SCOPE = '@er1c/observability';
 
 const noopDiagnostic = (): void => {};
 

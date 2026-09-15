@@ -14,6 +14,7 @@ import type { Logger } from '../types';
 
 const noopLogger = (): Logger => ({
   log: vi.fn(),
+  info: vi.fn(),
   debug: vi.fn(),
   warn: vi.fn(),
   error: vi.fn(),
