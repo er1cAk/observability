@@ -2,7 +2,7 @@ import { defineConfig } from 'vitest/config';
 
 export default defineConfig({
   test: {
-    name: '@matchig/observability',
+    name: '@er1c/observability',
     environment: 'node',
     include: ['src/**/*.{test,spec}.ts'],
     passWithNoTests: true,

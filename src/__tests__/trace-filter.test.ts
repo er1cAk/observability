@@ -85,14 +85,14 @@ describe('dropping whole traces by request path', () => {
     // Guards `recordSpan({ asRoot: true })`, which emits a synthetic root for a
     // workflow run. It has no `http.target`, and dropping it would delete
     // exactly the traces worth keeping.
-    provider.getTracer('matchig').startSpan('inngest.run onboarding_setup').end();
+    provider.getTracer('app').startSpan('inngest.run onboarding_setup').end();
     expect(exportedNames(exporter)).toEqual(['inngest.run onboarding_setup']);
   });
 
   it('exports a CLIENT span that happens to carry an untraced path', () => {
     // An outbound call to our own `/` must not take its whole trace down.
     provider
-      .getTracer('matchig')
+      .getTracer('app')
       .startSpan('fetch', { kind: SpanKind.CLIENT, attributes: { 'http.target': '/' } })
       .end();
     expect(exportedNames(exporter)).toEqual(['fetch']);
@@ -111,7 +111,7 @@ describe('dropping whole traces by request path', () => {
     });
 
     context.with(remoteParent, () => {
-      provider.getTracer('matchig').startSpan('inngest.step archetype').end();
+      provider.getTracer('app').startSpan('inngest.step archetype').end();
     });
 
     expect(exportedNames(exporter)).toEqual(['inngest.step archetype']);
@@ -152,7 +152,7 @@ describe('the drop inherits through real ambient context', () => {
       { kind: SpanKind.SERVER, attributes: { 'http.target': target } },
       (root) => {
         tracer.startActiveSpan('render route (app)', (child) => {
-          provider.getTracer('matchig').startSpan('action.getProjects').end();
+          provider.getTracer('app').startSpan('action.getProjects').end();
           child.end();
         });
         root.end();
@@ -208,7 +208,7 @@ describe('dropping individual framework spans', () => {
         attributes: { 'next.span_type': 'NextNodeServer.createComponentTree' },
       })
       .end();
-    provider.getTracer('matchig').startSpan('action.getProjects').end();
+    provider.getTracer('app').startSpan('action.getProjects').end();
 
     expect(exportedNames(exporter)).toEqual(['action.getProjects']);
   });
@@ -248,7 +248,7 @@ describe('dropping individual framework spans', () => {
 
   it('does not drop a same-named span from another library', () => {
     // The scope check is what makes the `hook ` prefix safe to use at all.
-    provider.getTracer('matchig').startSpan('hook before something of ours').end();
+    provider.getTracer('app').startSpan('hook before something of ours').end();
     expect(exportedNames(exporter)).toEqual(['hook before something of ours']);
   });
 
@@ -264,7 +264,7 @@ describe('dropping individual framework spans', () => {
       spanProcessors: [new FilteringSpanProcessor(new SimpleSpanProcessor(exploding), boom)],
     });
 
-    local.getTracer('matchig').startSpan('action.getProjects').end();
+    local.getTracer('app').startSpan('action.getProjects').end();
 
     expect(boom).toHaveBeenCalled();
     expect(exportedNames(exploding)).toEqual(['action.getProjects']);
@@ -280,7 +280,7 @@ describe('dropping individual framework spans', () => {
     const processor = new FilteringSpanProcessor(inner, () => true);
 
     const plain = new BasicTracerProvider({ spanProcessors: [processor] });
-    plain.getTracer('matchig').startSpan('anything').end();
+    plain.getTracer('app').startSpan('anything').end();
 
     // onStart is never filtered — only the export handoff in onEnd is withheld.
     expect(inner.onStart).toHaveBeenCalled();
