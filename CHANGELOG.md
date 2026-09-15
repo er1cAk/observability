@@ -1,5 +1,14 @@
 # Changelog
 
+## 1.0.1
+
+Metadata only — no code change. `dist/` is byte-identical to 1.0.0.
+
+Adds `repository`, `bugs` and `homepage`. 1.0.0 shipped without them because the
+package still lived in a private monorepo, so npm had no source to link to. It now
+has its own public repository at
+[er1cAk/observability](https://github.com/er1cAk/observability).
+
 ## 1.0.0
 
 First public release.

@@ -1,6 +1,6 @@
 {
   "name": "@er1c/observability",
-  "version": "1.0.0",
+  "version": "1.0.1",
   "description": "Vendor- and platform-agnostic OpenTelemetry pipeline for logs and traces. Batched export that survives serverless freezes, with every vendor and platform concern behind a seam.",
   "keywords": [
     "opentelemetry",
@@ -16,6 +16,14 @@
   ],
   "license": "MIT",
   "author": "Erik Dvorcak",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/er1cAk/observability.git"
+  },
+  "bugs": {
+    "url": "https://github.com/er1cAk/observability/issues"
+  },
+  "homepage": "https://github.com/er1cAk/observability#readme",
   "type": "module",
   "sideEffects": false,
   "engines": {
