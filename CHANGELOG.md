@@ -1,5 +1,32 @@
 # Changelog
 
+## 1.0.2
+
+### Fixed
+
+- **`ATTR_DEPLOYMENT_ENVIRONMENT_NAME` was imported from the stable entry
+  point, where it does not exist for most of the supported range.** It reached
+  the root export of `@opentelemetry/semantic-conventions` only in 1.43; this
+  package declares `^1.39.0`, and on 1.40 the symbol lives solely under
+  `/incubating`. Development here resolved 1.43, so it built locally and
+  nowhere else — a consumer that resolved 1.40 got a package that died at
+  import, identically under Turbopack (`Export
+  ATTR_DEPLOYMENT_ENVIRONMENT_NAME doesn't exist in target module`) and Vitest
+  (`Named export 'ATTR_DEPLOYMENT_ENVIRONMENT_NAME' not found`). Now imported
+  from `@opentelemetry/semantic-conventions/incubating`, which is a superset of
+  the root across the whole range; the three stable attributes stay on the root
+  entry point.
+
+### Changed
+
+- **The package now develops against the FLOOR of its declared range.** A pnpm
+  override pins `@opentelemetry/semantic-conventions` to `1.39.0` for this
+  repository's own installs, so `typecheck` — which `prepublishOnly` runs —
+  exercises the oldest version a consumer may resolve. The bug above was
+  invisible precisely because local development sat at the newest. The override
+  governs this repository only; `pnpm.overrides` does not apply when the
+  package is installed as a dependency.
+
 ## 1.0.1
 
 ### Fixed

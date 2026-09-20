@@ -2,11 +2,24 @@ import { BatchLogRecordProcessor, LoggerProvider } from '@opentelemetry/sdk-logs
 import type { LogRecordExporter } from '@opentelemetry/sdk-logs';
 import { OTLPLogExporter } from '@opentelemetry/exporter-logs-otlp-http';
 import { resourceFromAttributes } from '@opentelemetry/resources';
-import {
-  ATTR_DEPLOYMENT_ENVIRONMENT_NAME,
-  ATTR_SERVICE_NAME,
-  ATTR_SERVICE_VERSION,
-} from '@opentelemetry/semantic-conventions';
+import { ATTR_SERVICE_NAME, ATTR_SERVICE_VERSION } from '@opentelemetry/semantic-conventions';
+/**
+ * `deployment.environment.name` COMES FROM `/incubating`, AND THAT IS NOT A
+ * STYLE CHOICE.
+ *
+ * It was promoted to the stable root export in semantic-conventions 1.43, and
+ * this package develops against 1.43 — so importing it from the root worked
+ * here and nowhere else. Our own range is `^1.39.0`, and on 1.40 the symbol
+ * exists ONLY under `/incubating`. A consumer that resolved 1.40 got a build
+ * that died at import:
+ *
+ *   Export ATTR_DEPLOYMENT_ENVIRONMENT_NAME doesn't exist in target module
+ *
+ * `/incubating` is a superset of the root across the whole range, so this is
+ * correct on 1.39 and on 1.43 alike. The stable attributes stay on the root
+ * entry point, where they belong.
+ */
+import { ATTR_DEPLOYMENT_ENVIRONMENT_NAME } from '@opentelemetry/semantic-conventions/incubating';
 
 import { SelfFlushingLogRecordProcessor } from './self-flushing-processor';
 import type { DiagnosticHandler, ExporterTarget, ScheduleBackgroundWork } from '../types';

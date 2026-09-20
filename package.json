@@ -1,6 +1,6 @@
 {
   "name": "@er1c/observability",
-  "version": "1.0.1",
+  "version": "1.0.2",
   "description": "Vendor- and platform-agnostic OpenTelemetry pipeline for logs and traces. Batched export that survives serverless freezes, with every vendor and platform concern behind a seam.",
   "keywords": [
     "opentelemetry",
@@ -187,6 +187,11 @@
       "trace-ids": [
         "./dist/trace-ids.d.ts"
       ]
+    }
+  },
+  "pnpm": {
+    "overrides": {
+      "@opentelemetry/semantic-conventions": "1.39.0"
     }
   }
 }
