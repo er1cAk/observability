@@ -1,4 +1,4 @@
-import type { ReadableSpan, SpanProcessor } from '@opentelemetry/sdk-trace-base';
+import type { ReadableSpan, SpanProcessor } from '@opentelemetry/sdk-trace';
 
 /** Derived from the interface so the signatures cannot drift from the SDK's. */
 type OnStartArgs = Parameters<SpanProcessor['onStart']>;

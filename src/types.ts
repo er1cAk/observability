@@ -1,5 +1,5 @@
-import type { SeverityNumber } from '@opentelemetry/api-logs';
-import type { ReadableSpan } from '@opentelemetry/sdk-trace-base';
+import type { SeverityNumber } from '@opentelemetry/api';
+import type { ReadableSpan, SpanProcessor } from '@opentelemetry/sdk-trace';
 
 /** Severity levels this package understands, lowest first. */
 export type LogLevel = 'debug' | 'info' | 'warn' | 'error';
@@ -127,6 +127,41 @@ export interface TraceFilter {
   ignoreSpan?: (span: ReadableSpan) => boolean;
 }
 
+/** Where a value being redacted came from. */
+export type RedactionSite = 'span' | 'event' | 'link' | 'log';
+
+/**
+ * Rewrites telemetry before it leaves the process.
+ *
+ * Runs on every finished span and every log record, before any exporter or
+ * host-supplied processor receives it — there is no path out that skips it.
+ * Two hooks rather than one "rewrite the span" callback, because the hard part
+ * of redaction is coverage, not the rewrite: a span carries text in its name,
+ * its attributes, its events' names and attributes, its links and its status
+ * message, and a hook that was handed the whole span would have to remember
+ * all six. Exception messages and stack traces are the case most often
+ * forgotten — they are attributes of the `exception` event, not of the span.
+ *
+ * A hook that throws fails closed: the attribute is dropped, the text replaced
+ * by `[redaction failed]`, and `onDiagnostic` told once.
+ */
+export interface Redaction {
+  /**
+   * Rewrite one attribute value, or return `undefined` to drop the attribute.
+   *
+   * Called for span attributes, span event attributes (including
+   * `exception.message` and `exception.stacktrace`), span link attributes and
+   * log record attributes; `site` says which. Values are what OTel holds: a
+   * primitive, an array, or — since API 1.10 — a nested map.
+   */
+  attribute?: (key: string, value: unknown, site: RedactionSite) => unknown;
+  /**
+   * Rewrite free text that is not an attribute: span names, event names, span
+   * status messages and string log bodies.
+   */
+  text?: (value: string) => string;
+}
+
 export interface ObservabilityConfig {
   serviceName: string;
   serviceVersion?: string;
@@ -166,6 +201,21 @@ export interface ObservabilityConfig {
    * telemetry nobody asked to lose is worse than an avoidable bill.
    */
   traceFilter?: TraceFilter;
+  /**
+   * Your own span processors, fed every span the pipeline exports — for
+   * example PostHog's LLM analytics processor (`@posthog/ai/otel`).
+   *
+   * They sit inside the package's pipeline, not beside it: they receive spans
+   * after `traceFilter.ignoreSpan` and after `redact`, alongside the OTLP
+   * exporters, and they are flushed by the same self-flushing schedule and by
+   * `flush()`. Spans reach them after the package's own exporters.
+   *
+   * Supplying processors is enough to build a tracer provider, even with no
+   * `traces` exporter target.
+   */
+  spanProcessors?: SpanProcessor[];
+  /** Rewrites every span and log record before export. See `Redaction`. */
+  redact?: Redaction;
 }
 
 /**

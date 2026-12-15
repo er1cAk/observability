@@ -1,9 +1,9 @@
 import { context } from '@opentelemetry/api';
 import {
-  BasicTracerProvider,
+  TracerProvider,
   InMemorySpanExporter,
   SimpleSpanProcessor,
-} from '@opentelemetry/sdk-trace-base';
+} from '@opentelemetry/sdk-trace';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { createSpanRecorder, createSpanRunner } from '../traces/span';
@@ -63,8 +63,8 @@ describe('span nesting', () => {
     });
 
     exporter = new InMemorySpanExporter();
-    const provider = new BasicTracerProvider({
-      spanProcessors: [new SimpleSpanProcessor(exporter)],
+    const provider = new TracerProvider({
+      spanProcessors: [new SimpleSpanProcessor({ exporter })],
     });
 
     runner = createSpanRunner({
@@ -231,8 +231,8 @@ describe('forced ids for the synthetic root span', () => {
     });
     if (!bundle) throw new Error('expected a tracer provider');
 
-    const provider = new BasicTracerProvider({
-      spanProcessors: [new SimpleSpanProcessor(exporter)],
+    const provider = new TracerProvider({
+      spanProcessors: [new SimpleSpanProcessor({ exporter })],
       idGenerator: bundle.idGenerator,
     });
 

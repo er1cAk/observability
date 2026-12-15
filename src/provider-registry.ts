@@ -16,7 +16,7 @@
  * one transitive — would share a registry and overwrite each other's providers,
  * which is precisely the failure this file exists to prevent.
  */
-const REGISTRY_KEY = Symbol.for('@er1c/observability:v1');
+const REGISTRY_KEY = Symbol.for('@er1c/observability:v2');
 
 type Registry = Record<string, unknown>;
 
