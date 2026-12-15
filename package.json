@@ -33,6 +33,9 @@
   },
   "files": [
     "dist",
+    "docs",
+    "skills",
+    "agents",
     "README.md",
     "LICENSE",
     "CHANGELOG.md"
@@ -148,7 +151,7 @@
   },
   "scripts": {
     "build": "tsup",
-    "typecheck": "tsc --noEmit -p tsconfig.build.json && tsc --noEmit -p test/workerd/tsconfig.json",
+    "typecheck": "tsc --noEmit -p tsconfig.build.json && tsc --noEmit -p test/workerd/tsconfig.json && tsc --noEmit -p examples/tsconfig.json && tsc --noEmit -p examples/cloudflare/tsconfig.json && tsc --noEmit -p examples/browser/tsconfig.json",
     "test": "pnpm run test:node && pnpm run test:workerd",
     "test:node": "vitest run",
     "test:workerd": "vitest run -c vitest.workerd.config.mts",
@@ -182,11 +185,13 @@
     "@cloudflare/vitest-plugin": "1.11.3",
     "@cloudflare/workers-types": "^5.20261214.1",
     "@opentelemetry/api": "^1.10.0",
+    "@opentelemetry/core": "^3.1.2",
     "@posthog/ai": "8.24.9",
     "@types/node": "^24.9.1",
     "@vercel/functions": "^3.3.5",
     "next": "^16.1.1",
     "otel-api-1-9": "npm:@opentelemetry/api@1.9.1",
+    "posthog-js": "^1.462.0",
     "publint": "^0.3.24",
     "tsup": "^8.5.1",
     "typescript": "^5.9.3",

@@ -1,0 +1,19 @@
+{
+  "$schema": "https://json.schemastore.org/tsconfig",
+  /**
+   * Type-checks the server examples against the package source, so the docs
+   * that quote them cannot drift from the API. `pnpm typecheck` runs this and
+   * the two runtime-specific configs beside it.
+   */
+  "extends": "../tsconfig.build.json",
+  "compilerOptions": {
+    "types": ["node"],
+    "declaration": false,
+    "paths": {
+      "@er1c/observability": ["../src/index.ts"],
+      "@er1c/observability/trace-ids": ["../src/traces/trace-ids.ts"],
+      "@er1c/observability/*": ["../src/*.ts"]
+    }
+  },
+  "include": ["shared/**/*.ts", "next/**/*.ts", "node/**/*.ts", "vercel/**/*.ts"]
+}
