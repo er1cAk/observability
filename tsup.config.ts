@@ -11,9 +11,11 @@ const entry = {
   'adapters/vercel': 'src/adapters/vercel.ts',
   'adapters/next': 'src/adapters/next.ts',
   'adapters/noop': 'src/adapters/noop.ts',
+  'adapters/cloudflare': 'src/adapters/cloudflare.ts',
   'presets/posthog': 'src/presets/posthog.ts',
   'presets/node': 'src/presets/node.ts',
   'presets/vercel': 'src/presets/vercel.ts',
+  'presets/cloudflare': 'src/presets/cloudflare.ts',
   'trace-ids': 'src/traces/trace-ids.ts',
 };
 
@@ -42,6 +44,8 @@ export default defineConfig({
    * other instrumented library — would resolve against a different global than
    * the provider registered here, and export nothing. `next` and
    * `@vercel/functions` are optional peers and stay external for the same reason.
+   * `cloudflare:*` modules are not packages at all: workerd provides them at
+   * runtime, so there is nothing to bundle.
    */
-  external: [/^@opentelemetry\//, 'next', '@vercel/functions'],
+  external: [/^@opentelemetry\//, 'next', '@vercel/functions', /^cloudflare:/],
 });

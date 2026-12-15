@@ -12,7 +12,9 @@
     "serverless",
     "nextjs",
     "vercel",
-    "posthog"
+    "posthog",
+    "cloudflare",
+    "workers"
   ],
   "license": "MIT",
   "author": "Erik Dvorcak",
@@ -82,6 +84,16 @@
         "default": "./dist/adapters/noop.cjs"
       }
     },
+    "./adapters/cloudflare": {
+      "import": {
+        "types": "./dist/adapters/cloudflare.d.ts",
+        "default": "./dist/adapters/cloudflare.js"
+      },
+      "require": {
+        "types": "./dist/adapters/cloudflare.d.cts",
+        "default": "./dist/adapters/cloudflare.cjs"
+      }
+    },
     "./presets/posthog": {
       "import": {
         "types": "./dist/presets/posthog.d.ts",
@@ -112,6 +124,16 @@
         "default": "./dist/presets/vercel.cjs"
       }
     },
+    "./presets/cloudflare": {
+      "import": {
+        "types": "./dist/presets/cloudflare.d.ts",
+        "default": "./dist/presets/cloudflare.js"
+      },
+      "require": {
+        "types": "./dist/presets/cloudflare.d.cts",
+        "default": "./dist/presets/cloudflare.cjs"
+      }
+    },
     "./trace-ids": {
       "import": {
         "types": "./dist/trace-ids.d.ts",
@@ -126,8 +148,10 @@
   },
   "scripts": {
     "build": "tsup",
-    "typecheck": "tsc --noEmit -p tsconfig.build.json",
-    "test": "vitest run",
+    "typecheck": "tsc --noEmit -p tsconfig.build.json && tsc --noEmit -p test/workerd/tsconfig.json",
+    "test": "pnpm run test:node && pnpm run test:workerd",
+    "test:node": "vitest run",
+    "test:workerd": "vitest run -c vitest.workerd.config.mts",
     "lint:publish": "publint && attw --pack .",
     "prepublishOnly": "pnpm run typecheck && pnpm run test && pnpm run build"
   },
@@ -155,6 +179,8 @@
   },
   "devDependencies": {
     "@arethetypeswrong/cli": "^0.18.5",
+    "@cloudflare/vitest-plugin": "1.11.3",
+    "@cloudflare/workers-types": "^5.20261214.1",
     "@opentelemetry/api": "^1.10.0",
     "@posthog/ai": "8.24.9",
     "@types/node": "^24.9.1",
@@ -187,6 +213,12 @@
       ],
       "trace-ids": [
         "./dist/trace-ids.d.ts"
+      ],
+      "adapters/cloudflare": [
+        "./dist/adapters/cloudflare.d.ts"
+      ],
+      "presets/cloudflare": [
+        "./dist/presets/cloudflare.d.ts"
       ]
     }
   },
