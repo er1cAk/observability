@@ -1,14 +1,14 @@
 ---
 name: observability
-description: Instrument a service with @er1c/observability (OpenTelemetry logs and traces over OTLP) — setup per runtime (Node, Next.js, Vercel, Cloudflare Workers and Workflows), where spans go, attribute names, redaction, flush points, carrying a trace across queues and workflows, and tests. Use when adding or fixing tracing, logging, OpenTelemetry/OTel, spans, or LLM/AI observability in a service, job or worker, or when sending traces to PostHog.
-when_to_use: For example "add tracing to this worker", "instrument the API", "log this properly", "why don't my spans nest", "nothing shows up in PostHog", "send AI SDK spans to PostHog LLM analytics", "trace the queue consumer".
+description: Instrument a service with @er1c/observability (OpenTelemetry logs and traces over OTLP) — one config module read from OTEL_* environment variables, setup per runtime (Node, Next.js, Vercel, Cloudflare Workers and Workflows), where spans go, attribute names, redaction, flush points, carrying a trace across queues and workflows, and tests. Use when adding or fixing tracing, logging, OpenTelemetry/OTel, spans, or LLM/AI observability in a service, job or worker, or when sending traces to PostHog.
+when_to_use: For example "add tracing to this worker", "configure OTel export via env vars", "instrument the API", "log this properly", "why don't my spans nest", "nothing shows up in PostHog", "send AI SDK spans to PostHog LLM analytics", "trace the queue consumer".
 ---
 
 # Instrumenting with @er1c/observability
 
 A decision guide and checklist. Full docs, with complete examples:
-`node_modules/@er1c/observability/docs/` (`server.md`, `client.md`,
-`async.md`, `troubleshooting.md`), or
+`node_modules/@er1c/observability/docs/` (start with `getting-started.md`,
+then `server.md`, `client.md`, `async.md`, `troubleshooting.md`), or
 https://github.com/er1cAk/observability/tree/main/docs. Read the section for
 the runtime you are touching before writing code; do not guess the API.
 
@@ -16,8 +16,26 @@ the runtime you are touching before writing code; do not guess the API.
 
 - Install `@er1c/observability` and `@opentelemetry/api` (`^1.10.0`, a peer).
   Add `@opentelemetry/core` only if you carry a `traceparent` (step 5).
-- One `createObservability({...})` per process, exported from one module.
-  Never create one per request, per route or per test file you did not reset.
+- **One configuration module** (e.g. `src/observability.ts`) builds every
+  option and calls `createObservability` once per process. Everything else
+  imports it. Never create a pipeline per request, per route, or in library
+  code.
+- **Configuration comes from the environment, never from literals.** In that
+  module, spread `optionsFromEnv(process.env, { serviceName })` on Node, or
+  `optionsFromEnv(env, …)` with the Workers bindings, **after** the preset.
+  Endpoint, headers (the key), service name, version, environment and sampler
+  then come from the standard `OTEL_*` variables. No `phc_…` key, PostHog
+  host, collector URL or endpoint path in code. App-specific values (log
+  level, LLM processor token) are read from the same `env` in the same module.
+- **Secrets live in the platform's store**: Vercel environment variables,
+  `wrangler secret put` (and `.dev.vars` locally), or a secrets manager.
+  Commit `.env.example` / `.dev.vars.example`, never the filled-in file. The
+  `phc_` project token is send-only, but it is still configuration: it differs
+  per environment and gets rotated.
+- **Fail loudly.** Keep `onDiagnostic` wired (presets do it). `optionsFromEnv`
+  reports missing or malformed variables as `config: …` errors at startup.
+  Turn export off explicitly (`OTEL_SDK_DISABLED=true`, or
+  `OTEL_<SIGNAL>_EXPORTER=none`), never by leaving variables empty.
 - Pick the setup for the runtime:
 
 | Runtime                  | Config                                                                                                                                      | Flush                                                         |
@@ -29,10 +47,12 @@ the runtime you are touching before writing code; do not guess the API.
 | Workflow / step function | as Workers                                                                                                                                  | `await obs.flush()` inside each step, **after** its spans end |
 | Script, test             | —                                                                                                                                           | `await obs.flush()` or `shutdown()` before exit               |
 
-- Exporters: `posthogExporters({ host, apiKey, signals: ['logs', 'traces'] })` or plain
-  `{ signal, url, headers }` targets. PostHog needs the `phc_` project token.
-- Wire `onDiagnostic` (presets do). Configuration comes from the host; the
-  package never reads `process.env` itself.
+- PostHog: `OTEL_EXPORTER_OTLP_ENDPOINT=https://<region>.i.posthog.com/i` and
+  `OTEL_EXPORTER_OTLP_HEADERS=Authorization=Bearer%20<phc_ token>`.
+- Per environment: development without a backend sets `OTEL_SDK_DISABLED=true`
+  (the console mirror still prints); preview gets its own project or
+  `deployment.environment.name`; production exports, optionally sampled with
+  `OTEL_TRACES_SAMPLER`.
 
 ## 2. Where spans go — boundaries, not everywhere
 
@@ -85,6 +105,9 @@ Names: `<area>.<action>` in lowercase (`readings.submit`, `db.readings.find`). N
 ## Do not
 
 - Do not create a pipeline per request, or call `createObservability` in library code.
+- Do not write a key, host, endpoint or service URL in code, including examples, tests that hit a network, or a "temporary" fallback (`?? 'https://…'`). Read it from env or bindings in the one config module.
+- Do not spread a preset after `optionsFromEnv`: the preset's guesses would override explicit variables.
+- Do not silence `onDiagnostic` in production, or make export "off" by leaving variables empty.
 - Do not import the package in browser code.
 - Do not register another OTel setup (`@vercel/otel`, `NodeSDK`, a second provider) in the same process.
 - Do not flush inside `withSpan` expecting that span to be sent: it has not ended yet.
@@ -95,10 +118,13 @@ Names: `<area>.<action>` in lowercase (`readings.submit`, `db.readings.find`). N
 
 ## Done when
 
-- [ ] One pipeline, created at the process entry, with the right preset or scheduler.
+- [ ] One configuration module creates the one pipeline, with the right preset or scheduler.
+- [ ] All configuration is read from env or bindings (`optionsFromEnv` and app variables). `grep` finds no `phc_`, PostHog host or endpoint URL in code, and `.env.example` documents every variable.
+- [ ] Secrets are in the platform's secret store; the filled-in env files are gitignored.
+- [ ] Startup prints `ready: …` and no `config: …` errors in every deployed environment.
 - [ ] Every inbound boundary has a span, and serverless handlers flush (scheduler, `flushAfter`, or an awaited `flush` in steps).
 - [ ] Outbound calls are child spans with semantic-convention attributes.
 - [ ] `redact` is configured, and a test proves a realistic secret does not leave.
 - [ ] Queue, Workflow and cron hops keep the trace, as described in step 5.
-- [ ] `onDiagnostic` shows `ready: …` at startup, with no `export failed`.
+- [ ] No `export failed` after the first requests.
 - [ ] Spans arrive in the backend (for PostHog: checked in the UI, not by HTTP status).
