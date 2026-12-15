@@ -51,7 +51,10 @@ const handleNested = async (env: Env): Promise<Response> => {
 };
 
 export class Steps extends WorkflowEntrypoint<Env, { label: string }> {
-  override async run(event: WorkflowEvent<{ label: string }>, step: WorkflowStep): Promise<boolean[]> {
+  override async run(
+    event: WorkflowEvent<{ label: string }>,
+    step: WorkflowStep
+  ): Promise<boolean[]> {
     const obs = getObservability(this.env);
     const sentBeforeReturn: boolean[] = [];
     for (const name of ['first', 'second']) {

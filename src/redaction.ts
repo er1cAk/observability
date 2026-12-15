@@ -24,10 +24,7 @@ export interface Redactor {
  * Reports a throwing hook once, not per value: a broken redactor would
  * otherwise drown the diagnostic channel in one line per attribute.
  */
-export const createRedactor = (
-  redaction: Redaction,
-  onDiagnostic: DiagnosticHandler
-): Redactor => {
+export const createRedactor = (redaction: Redaction, onDiagnostic: DiagnosticHandler): Redactor => {
   let failureReported = false;
   const reportFailure = (error: unknown): void => {
     if (failureReported) return;

@@ -1,4 +1,10 @@
-import { SELF, createExecutionContext, createMessageBatch, env, getQueueResult } from 'cloudflare:test';
+import {
+  SELF,
+  createExecutionContext,
+  createMessageBatch,
+  env,
+  getQueueResult,
+} from 'cloudflare:test';
 import { describe, expect, inject, it } from 'vitest';
 
 import worker, { SECRET } from './worker';
@@ -72,9 +78,7 @@ describe('in workerd, with nodejs_compat', () => {
       const response = await SELF.fetch('https://worker.test/nested');
       expect(await response.text()).toBe('ok');
 
-      const bodies = await waitFor(
-        (b) => spansIn(b).length >= 2 && logBodies(b).length >= 1
-      );
+      const bodies = await waitFor((b) => spansIn(b).length >= 2 && logBodies(b).length >= 1);
 
       const spans = spansIn(bodies);
       const parent = spans.find((s) => s.name === 'request');

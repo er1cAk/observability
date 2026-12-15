@@ -1,5 +1,70 @@
 # Changelog
 
+## 2.0.0
+
+Moves to the OpenTelemetry JS SDK 3.x, adds Cloudflare Workers support, and
+gives the host two new seams: its own span processors, and redaction applied
+before anything leaves the process. The package's own API is unchanged; see
+"Upgrading from 1.x" in the README.
+
+### Breaking
+
+- **OpenTelemetry JS SDK 3.x.** `@opentelemetry/sdk-trace` 3.x replaces
+  `@opentelemetry/sdk-trace-base`, `@opentelemetry/sdk-logs` moves to 3.x, the
+  OTLP exporters to 0.302, and `@opentelemetry/api-logs` is gone — the logs API
+  now ships in `@opentelemetry/api`. Types such as `ReadableSpan` (for a
+  `traceFilter.ignoreSpan` predicate) are imported from
+  `@opentelemetry/sdk-trace`.
+
+  Why now rather than later: the SDK 2.x packages declare a peer dependency on
+  `@opentelemetry/api` **below 1.10**, and SDK 3.x requires 1.10. So 1.x of this
+  package could not be installed next to an app that had moved to API 1.10, and
+  that set grows with every library that moves. 2.x stays supported upstream
+  for a year from 3.0, which would only have postponed the same change.
+
+- **`@opentelemetry/api` is a peer dependency (`^1.10.0`)**, no longer a
+  dependency. The pipeline registers itself on the API's process-wide globals,
+  so it has to be the host's copy; a dependency could resolve to a private one
+  that the host's libraries never see.
+- **Node 22.15+**, the SDK 3.x floor. Node 20 is end-of-life.
+- **Bundlers must support `package.json` `imports`.** The SDK picks its Node or
+  non-Node build through `#platform` (webpack 5.54+, current Vite, esbuild,
+  Wrangler). See the SDK's 3.x migration guide.
+- The provider registry key moves to `@er1c/observability:v2`, as the major
+  version requires, so a 1.x and a 2.x copy in one process stay apart.
+
+### Added
+
+- **`spanProcessors`** — the host's own processors, inside the pipeline: they
+  receive spans after `traceFilter.ignoreSpan` and after redaction, after the
+  package's exporters, and are drained by self-flushing and by `flush()`.
+  Built for PostHog's LLM analytics processor (`@posthog/ai/otel`), and tested
+  against it. Processors alone are enough to build a tracer provider.
+- **`redact`** — `attribute` and `text` hooks applied to every finished span
+  (name, attributes, event names and attributes including `exception.message`
+  and `exception.stacktrace`, link attributes, status message) and every log
+  record (string body, attributes) before any exporter or added processor
+  receives it. Fails closed: a throwing hook drops the value and reports once.
+- **Cloudflare Workers.** `adapters/cloudflare` (`cloudflareScheduler`, on the
+  runtime's `waitUntil` import, so one scheduler serves an isolate-global
+  pipeline; `flushAfter(observability, ctx, run)` as the end-of-invocation
+  backstop) and `presets/cloudflare` (version from the version metadata
+  binding; console mirroring off by default, since Workers Logs captures
+  `console` already). Tested in workerd: nested spans, logs and traces over
+  `fetch` to a local OTLP collector, export after the response, a queue
+  consumer, and a Workflow whose steps flush before returning and share one
+  trace derived from the instance id.
+- The README documents `flush()` as the awaited flush, and the Workflow step
+  pattern with `traceFrom`.
+- A diagnostic when another global tracer provider was registered first — spans
+  that libraries emit would otherwise go elsewhere without a word.
+
+### Fixed
+
+- `flush()` left its timeout timer running after it resolved, which held a
+  Node process open for up to `flushTimeoutMs` after its last line. It also
+  now passes the same budget to the providers' `forceFlush`.
+
 ## 1.0.2
 
 ### Fixed

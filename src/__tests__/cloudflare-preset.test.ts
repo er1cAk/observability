@@ -20,9 +20,9 @@ describe('cloudflarePreset', () => {
   });
 
   it('labels the version from the version metadata binding, tag first', () => {
-    expect(cloudflarePreset({ versionMetadata: { id: 'a1b2', tag: 'v2.0.0' } }).serviceVersion).toBe(
-      'v2.0.0'
-    );
+    expect(
+      cloudflarePreset({ versionMetadata: { id: 'a1b2', tag: 'v2.0.0' } }).serviceVersion
+    ).toBe('v2.0.0');
     expect(cloudflarePreset({ versionMetadata: { id: 'a1b2' } }).serviceVersion).toBe('a1b2');
     expect(cloudflarePreset()).not.toHaveProperty('serviceVersion');
   });

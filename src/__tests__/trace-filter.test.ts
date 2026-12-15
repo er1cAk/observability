@@ -197,7 +197,9 @@ describe('dropping individual framework spans', () => {
   beforeEach(() => {
     exporter = new InMemorySpanExporter();
     provider = new TracerProvider({
-      spanProcessors: [new FilteringSpanProcessor(new SimpleSpanProcessor({ exporter }), ignoreSpan)],
+      spanProcessors: [
+        new FilteringSpanProcessor(new SimpleSpanProcessor({ exporter }), ignoreSpan),
+      ],
     });
   });
 
@@ -261,7 +263,9 @@ describe('dropping individual framework spans', () => {
       throw new Error('bad predicate');
     });
     const local = new TracerProvider({
-      spanProcessors: [new FilteringSpanProcessor(new SimpleSpanProcessor({ exporter: exploding }), boom)],
+      spanProcessors: [
+        new FilteringSpanProcessor(new SimpleSpanProcessor({ exporter: exploding }), boom),
+      ],
     });
 
     local.getTracer('app').startSpan('action.getProjects').end();

@@ -29,7 +29,9 @@ export const redactSpan = (span: ReadableSpan, redactor: Redactor): ReadableSpan
     events: { value: span.events.map(redactEvent), enumerable: true },
     links: {
       value: span.links.map((link) =>
-        link.attributes ? { ...link, attributes: redactor.attributes(link.attributes, 'link') } : link
+        link.attributes
+          ? { ...link, attributes: redactor.attributes(link.attributes, 'link') }
+          : link
       ),
       enumerable: true,
     },

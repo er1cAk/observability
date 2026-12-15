@@ -7,7 +7,11 @@ import {
   LoggerProvider,
   SimpleLogRecordProcessor,
 } from '@opentelemetry/sdk-logs';
-import { InMemorySpanExporter, SimpleSpanProcessor, TracerProvider } from '@opentelemetry/sdk-trace';
+import {
+  InMemorySpanExporter,
+  SimpleSpanProcessor,
+  TracerProvider,
+} from '@opentelemetry/sdk-trace';
 import type { ReadableSpan, SpanProcessor } from '@opentelemetry/sdk-trace';
 import { PostHogSpanProcessor } from '@posthog/ai/otel';
 import { afterEach, describe, expect, it, vi } from 'vitest';
@@ -125,7 +129,11 @@ describe('redaction before export', () => {
     extra: Partial<ObservabilityConfig> = {}
   ): Promise<ReadableSpan[]> => {
     const exporter = new InMemorySpanExporter();
-    const obs = start({ spanProcessors: [new SimpleSpanProcessor({ exporter })], redact, ...extra });
+    const obs = start({
+      spanProcessors: [new SimpleSpanProcessor({ exporter })],
+      redact,
+      ...extra,
+    });
     await run(obs);
     return exporter.getFinishedSpans();
   };
