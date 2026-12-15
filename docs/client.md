@@ -21,12 +21,21 @@ browser's action and the server's work in one trace tree; read
 ## Session and person ids: posthog-js `tracing_headers`
 
 ```ts
-posthog.init('phc_project_token', {
-  api_host: 'https://eu.i.posthog.com',
-  tracing_headers: ['api.example.com'], // hostnames only: no scheme, no path
-  opt_out_capturing_by_default: true,
-});
+export const initAnalytics = (config: BrowserAnalyticsConfig): void => {
+  posthog.init(config.projectToken, {
+    api_host: config.apiHost,
+    tracing_headers: config.apiHostnames, // your API's hostnames: no scheme, no path
+    opt_out_capturing_by_default: true,
+  });
+};
 ```
+
+The values come from the app's public build-time configuration
+(`NEXT_PUBLIC_POSTHOG_TOKEN`, `import.meta.env.VITE_POSTHOG_TOKEN`, or
+whatever your framework uses), not from literals. The project token reaches
+every browser anyway, but it differs per environment and gets rotated, which
+makes it configuration
+([getting-started.md](getting-started.md#where-the-values-live)).
 
 posthog-js then adds `X-POSTHOG-SESSION-ID`, `X-POSTHOG-DISTINCT-ID` and
 `X-POSTHOG-WINDOW-ID` to every `fetch` and `XMLHttpRequest` sent to those
@@ -71,14 +80,15 @@ continues it. posthog-js does not do this, so a small fetch wrapper does. Full
 file: [`examples/browser/traced-fetch.ts`](../examples/browser/traced-fetch.ts).
 
 ```ts
-const TRACED_ORIGINS = new Set(['https://api.example.com']); // never a third party
-
-export const tracedFetch = (input: string | URL, init: RequestInit = {}): Promise<Response> => {
-  const url = new URL(input, location.href);
-  if (!TRACED_ORIGINS.has(url.origin)) return fetch(url, init);
-  const headers = new Headers(init.headers);
-  headers.set('traceparent', `00-${hex(16)}-${hex(8)}-01`); // version-traceid-parentid-flags
-  return fetch(url, { ...init, headers });
+export const createTracedFetch = (tracedOrigins: readonly string[]) => {
+  const traced = new Set(tracedOrigins); // your API's origins, from config; never a third party
+  return (input: string | URL, init: RequestInit = {}): Promise<Response> => {
+    const url = new URL(input, location.href);
+    if (!traced.has(url.origin)) return fetch(url, init);
+    const headers = new Headers(init.headers);
+    headers.set('traceparent', `00-${hex(16)}-${hex(8)}-01`); // version-traceid-parentid-flags
+    return fetch(url, { ...init, headers });
+  };
 };
 ```
 
@@ -139,3 +149,7 @@ Without that the preflight fails, and so does the request itself.
 Whether posthog-js stops sending the tracing headers while capture is opted
 out is not stated in PostHog's docs; check the behaviour of your posthog-js
 version in the browser's network tab.
+
+---
+
+Next: [Across async boundaries](async.md): queues, Workflows and cron.

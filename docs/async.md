@@ -149,3 +149,7 @@ scheduled: (controller, env, ctx) =>
 To see all runs of one schedule side by side, filter on an attribute (`app.cron`
 above). Deriving one trace for every run of a schedule (`traceFrom` with a
 fixed UUID) would merge unrelated runs into a single, ever-growing trace.
+
+---
+
+Next: [Troubleshooting](troubleshooting.md).

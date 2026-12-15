@@ -74,3 +74,7 @@ which the npm package also ships, with GitHub as the fallback.
 When adding or changing tracing, logging or OpenTelemetry, follow
 node_modules/@er1c/observability/skills/observability/SKILL.md.
 ```
+
+---
+
+Back to the [start](README.md)

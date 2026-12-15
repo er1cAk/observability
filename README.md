@@ -7,6 +7,10 @@ freezes the moment it responds is, and that is what this package exists for. Eve
 vendor and platform concern is a parameter, so the core knows nothing about your
 host, your exporter, or your cloud.
 
+**Start here: [Getting started](docs/getting-started.md)** (install, one
+configuration file, environment variables, wiring, verification), then the
+[documentation](docs/README.md) in order.
+
 ```bash
 npm i @er1c/observability @opentelemetry/api
 ```
@@ -29,18 +33,18 @@ Read this before adopting — the boundaries are deliberate, not provisional.
 ## Quickstart
 
 ```ts
-import { createObservability } from '@er1c/observability';
+// src/observability.ts — the one configuration module
+import { createObservability, optionsFromEnv } from '@er1c/observability';
 import { nodePreset } from '@er1c/observability/presets/node';
 
 export const observability = createObservability({
-  serviceName: 'my-api',
   ...nodePreset(),
-  exporters: [
-    { signal: 'logs', url: 'https://otlp.example.com/v1/logs' },
-    { signal: 'traces', url: 'https://otlp.example.com/v1/traces' },
-  ],
+  // OTEL_EXPORTER_OTLP_ENDPOINT, OTEL_EXPORTER_OTLP_HEADERS, OTEL_SERVICE_NAME, …
+  ...optionsFromEnv(process.env, { serviceName: 'my-api' }),
 });
+```
 
+```ts
 const log = observability.createLogger('checkout');
 log.info('order placed', { order_id: 'o_123' }); // `log.log` is the same call
 
@@ -56,18 +60,20 @@ in Next.js, or wherever your server starts.
 
 ## Documentation
 
-- [Server side](docs/server.md) — Next.js, plain Node, Vercel, Cloudflare
-  Workers (fetch, queue, Workflows); logs, spans, errors, redaction, your own
-  span processors such as PostHog LLM analytics
-- [Client side](docs/client.md) — the package does not run in the browser;
-  how the browser's session and trace reach server spans, and consent
-- [Across async boundaries](docs/async.md) — queues, Workflows and step
-  functions, cron; carried `traceparent` versus a derived trace
-- [Troubleshooting](docs/troubleshooting.md)
-- [For coding agents](docs/agents.md) — a Claude Code skill and a review agent
-  that ship with this repository
-- [`examples/`](examples) — the complete files the docs quote from,
-  type-checked against the package
+Read in this order ([index](docs/README.md)):
+
+1. [Getting started](docs/getting-started.md): install, one configuration
+   file, environment variables and secrets, wiring, verification
+2. [Server side](docs/server.md): Next.js, plain Node, Vercel, Cloudflare
+   Workers (fetch, queue, cron, Workflows); logs, spans, errors, redaction,
+   PostHog LLM analytics
+3. [Client side](docs/client.md): the browser's session and trace on server
+   spans, and consent
+4. [Across async boundaries](docs/async.md): queues, Workflows, cron
+5. [Troubleshooting](docs/troubleshooting.md)
+
+For coding agents: [docs/agents.md](docs/agents.md). Complete, type-checked
+examples: [`examples/`](examples).
 
 ## Flushing — the part everyone gets wrong
 
@@ -108,6 +114,7 @@ function you supply:
 | `onFlush`                | Anything else to drain alongside — a vendor SDK with its own queue |
 | `urlGuard`               | Refuse destinations, e.g. for data residency                       |
 | `traceFilter`            | Which spans are worth paying for                                   |
+| `sampler`                | Which new traces are recorded (a ratio, for example)               |
 | `spanProcessors`         | Your own processors, fed every exported span (PostHog LLM, …)      |
 | `redact`                 | What must never leave, rewritten on every span and log record      |
 

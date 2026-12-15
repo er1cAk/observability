@@ -56,10 +56,27 @@ before anything leaves the process. The package's own API is unchanged; see
   trace derived from the instance id.
 - The README documents `flush()` as the awaited flush, and the Workflow step
   pattern with `traceFrom`.
-- **Usage docs** in `docs/`: server side (Next.js, Node, Vercel, Workers),
-  client side (what the browser can send and how the server continues it,
-  consent), async boundaries (queues, Workflows, cron), troubleshooting. The
-  examples they quote live in `examples/` and are type-checked.
+- **`optionsFromEnv(env, { serviceName })`**: pipeline options from the
+  standard OpenTelemetry variables: `OTEL_EXPORTER_OTLP_ENDPOINT`, `…_HEADERS`
+  and `…_PROTOCOL` (and their `_TRACES_` / `_LOGS_` forms),
+  `OTEL_TRACES_EXPORTER` / `OTEL_LOGS_EXPORTER`, `OTEL_SERVICE_NAME`,
+  `OTEL_RESOURCE_ATTRIBUTES`, `OTEL_TRACES_SAMPLER` (and `_ARG`), and
+  `OTEL_SDK_DISABLED`. It takes `process.env` or a Workers `env` (bindings
+  that are not strings are ignored) and never reads `process.env` on its own.
+  Values that are set but unusable, and a missing endpoint, come back as
+  `configErrors`.
+- **`configErrors`**: reported through `onDiagnostic` as errors when the
+  pipeline starts, so a misconfiguration is heard at startup.
+- **`sampler`**: decides whether a new trace is recorded (for example
+  `TraceIdRatioBasedSampler`). Child spans follow their parent, and
+  `traceFilter.ignorePath` is applied first.
+- **Usage docs** in `docs/`, in reading order from `docs/README.md`: getting
+  started (one configuration module, an environment-variable table, secrets
+  per platform, per-environment settings, verification), server side
+  (Next.js, Node, Vercel, Workers), client side (what the browser can send and
+  how the server continues it, consent), async boundaries (queues, Workflows,
+  cron), troubleshooting. The examples they quote live in `examples/` and are
+  type-checked.
 - **Guidance for coding agents**: a Claude Code skill
   (`skills/observability`), a read-only review agent
   (`agents/observability-reviewer.md`) and `AGENTS.md`. The repository is a

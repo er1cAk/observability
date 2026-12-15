@@ -2,6 +2,9 @@
 
 Start with `onDiagnostic`. The pipeline reports its own state there:
 
+- `config: …` for each environment variable that is missing or set but
+  unusable ([the table](getting-started.md#environment-variables)). Fix these
+  first;
 - `ready: …` once it is built, listing its targets;
 - each failed export, with the number of records or spans dropped;
 - refused URLs;
@@ -109,3 +112,7 @@ The pipeline registers itself on `@opentelemetry/api`'s process-wide globals.
 - **`Cannot find module '#platform'` or a missing export at build time.** The
   bundler does not support `package.json` `imports`, which SDK 3.x needs
   (webpack 5.54+, current Vite, esbuild and Wrangler do).
+
+---
+
+Back to the [start](README.md) · For agents: [agents.md](agents.md)

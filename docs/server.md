@@ -15,7 +15,13 @@ How a browser, a queue or a Workflow joins the same trace is in
 
 ## The pieces
 
-**One pipeline per process.** Call `createObservability` once, where the
+**One pipeline per process, configured in one module.** Every example below
+spreads `observabilityOptions(env, serviceName)` from
+[`examples/shared/observability.config.ts`](../examples/shared/observability.config.ts).
+That module turns the environment into options: endpoints and keys through
+`optionsFromEnv`, plus redaction, the log level and the PostHog LLM processor.
+The runtime file adds only its preset. Set it up first:
+[Getting started](getting-started.md). Call `createObservability` once, where the
 process starts (`instrumentation.ts`, the server's entry module, or lazily
 from `env` on Workers), and import the result everywhere else.
 
@@ -78,24 +84,16 @@ it never rejects. Call `shutdown()` when a long-lived process exits.
 ## Node: Next.js
 
 Three files: the pipeline, `instrumentation.ts`, and code that uses them.
+Variables go in `.env.local` locally and in your host's environment when
+deployed.
 Full files: [`examples/next/`](../examples/next).
 
 ```ts
 // observability.ts
 export const observability = createObservability({
-  serviceName: 'web',
-  serviceVersion: process.env.APP_VERSION,
-  environment: process.env.APP_ENV,
-  logLevel: parseLogLevel(process.env.LOG_LEVEL),
   ...nodePreset(),
   scheduleBackgroundWork: nextScheduler, // after(): flush once the response is sent
-  exporters: posthogExporters({
-    host: 'https://eu.i.posthog.com',
-    apiKey,
-    signals: ['logs', 'traces'],
-  }),
-  urlGuard: euRegionGuard,
-  redact,
+  ...observabilityOptions(process.env, 'web'), // everything else, from the environment
   traceFilter: { ignorePath: (path) => path === '/api/health' },
 });
 ```
@@ -152,15 +150,9 @@ previews and `info` in production. Full file:
 
 ```ts
 const observability = createObservability({
-  serviceName: 'readings-api',
   ...nodePreset(),
   ...vercelPreset(),
-  exporters: posthogExporters({
-    host: 'https://eu.i.posthog.com',
-    apiKey,
-    signals: ['logs', 'traces'],
-  }),
-  redact,
+  ...observabilityOptions(process.env, 'readings-api'), // after the preset: OTEL_* wins
 });
 
 export async function GET(request: Request): Promise<Response> {
@@ -174,7 +166,9 @@ export async function GET(request: Request): Promise<Response> {
 ```
 
 For a Next.js app on Vercel, use the Next.js setup above with `vercelPreset()`
-in place of the `scheduleBackgroundWork` line.
+in place of the `scheduleBackgroundWork` line. Set the variables under
+Project → Settings → Environment Variables, separately for Production and
+Preview, so previews do not export into the production project.
 
 ## Cloudflare Workers
 
@@ -191,26 +185,18 @@ capture one. Instead it uses the runtime's `waitUntil` import from
 `cloudflare:workers`, which applies to whichever invocation is running when it
 is called.
 
+Variables and secrets are bindings: non-secret values under `vars` in
+`wrangler.jsonc`, secrets with `wrangler secret put OTEL_EXPORTER_OTLP_HEADERS`,
+and `.dev.vars` for `wrangler dev`
+([template](../examples/cloudflare/.dev.vars.example)).
+
 ```ts
 let observability: Observability | undefined;
 
 export const getObservability = (env: Env): Observability =>
   (observability ??= createObservability({
-    serviceName: 'jobs',
-    ...cloudflarePreset({ versionMetadata: env.CF_VERSION_METADATA, environment: env.ENVIRONMENT }),
-    exporters: posthogExporters({
-      host: env.POSTHOG_HOST,
-      apiKey: env.POSTHOG_PROJECT_TOKEN,
-      signals: ['logs', 'traces'],
-    }),
-    spanProcessors: [
-      new PostHogSpanProcessor({
-        projectToken: env.POSTHOG_PROJECT_TOKEN,
-        host: env.POSTHOG_HOST,
-        privacyMode: true,
-      }),
-    ],
-    redact,
+    ...cloudflarePreset({ versionMetadata: env.CF_VERSION_METADATA }),
+    ...observabilityOptions(env, 'jobs'), // bindings: vars and secrets, read per isolate
   }));
 ```
 
@@ -327,3 +313,7 @@ keys start with `gen_ai.`, `llm.`, `ai.` or `traceloop.`. It sends them to
 `/i/v0/ai/otel`. The AI SDK's spans reach it once telemetry is on in the AI
 SDK call, because they go through the global tracer provider this package
 registers.
+
+---
+
+Next: [Client side](client.md), on how the browser joins these traces.
