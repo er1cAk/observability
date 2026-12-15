@@ -1,4 +1,4 @@
-import type { Logger as OtelLogger } from '@opentelemetry/api-logs';
+import type { Logger as OtelLogger } from '@opentelemetry/api';
 
 import { SEVERITY_NUMBER, SEVERITY_ORDER, SEVERITY_TEXT } from './severity';
 import type { ErrorHandler, LogContext, LogLevel, LogMirror, Logger } from './types';

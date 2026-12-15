@@ -1,0 +1,9 @@
+{
+  "name": "observability",
+  "description": "Instrument services with @er1c/observability: a skill with the setup, span, redaction, flush and propagation checklist, and a read-only review agent.",
+  "version": "2.0.0",
+  "author": { "name": "Erik Dvorcak" },
+  "homepage": "https://github.com/er1cAk/observability",
+  "repository": "https://github.com/er1cAk/observability",
+  "license": "MIT"
+}

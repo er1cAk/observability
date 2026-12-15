@@ -1,9 +1,9 @@
 import { trace } from '@opentelemetry/api';
 import type { Tracer } from '@opentelemetry/api';
-import { logs } from '@opentelemetry/api-logs';
-import type { Logger as OtelLogger } from '@opentelemetry/api-logs';
+import { logs } from '@opentelemetry/api';
+import type { Logger as OtelLogger } from '@opentelemetry/api';
 import type { LoggerProvider } from '@opentelemetry/sdk-logs';
-import type { BasicTracerProvider } from '@opentelemetry/sdk-trace-base';
+import type { TracerProvider } from '@opentelemetry/sdk-trace';
 
 import { resolveConfig } from './config';
 import { buildLoggerProvider } from './logs/provider';
@@ -11,11 +11,14 @@ import { createLoggerFactory } from './logger';
 import { getRegistered, setRegistered } from './provider-registry';
 import { buildTracerProvider } from './traces/provider';
 import { createSpanRecorder, createSpanRunner } from './traces/span';
+import { createRedactor } from './redaction';
 import type { OverridableIdGenerator } from './traces/id-generator';
 import type { LogContext, Observability, ObservabilityConfig } from './types';
 
 export { DEFAULT_CONFIG, resolveConfig } from './config';
 export { parseLogLevel } from './severity';
+export { optionsFromEnv } from './env';
+export type { EnvSource, OptionsFromEnv } from './env';
 export { deriveTraceIdentity, rootSpanIdFromTraceId, traceIdFromUuid } from './traces/trace-ids';
 export type {
   AttributeRecorder,
@@ -26,6 +29,8 @@ export type {
   Observability,
   ObservabilityConfig,
   RecordedSpan,
+  Redaction,
+  RedactionSite,
   ScheduleBackgroundWork,
   SpanOptions,
   TraceFilter,
@@ -60,13 +65,15 @@ export const createObservability = (overrides: ObservabilityConfig): Observabili
   let providerMissingWarned = false;
 
   const init = (): void => {
+    for (const problem of config.configErrors ?? []) onDiagnostic('error', `config: ${problem}`);
+
     if (!enabled) {
       onDiagnostic('info', 'disabled by configuration — export is off');
       return;
     }
     if (
       getRegistered<LoggerProvider>(LOGGER_PROVIDER_KEY) ??
-      getRegistered<BasicTracerProvider>(TRACER_PROVIDER_KEY)
+      getRegistered<TracerProvider>(TRACER_PROVIDER_KEY)
     ) {
       return;
     }
@@ -90,6 +97,9 @@ export const createObservability = (overrides: ObservabilityConfig): Observabili
       scheduleBackgroundWork,
       onDiagnostic,
       traceFilter: config.traceFilter,
+      spanProcessors: config.spanProcessors,
+      sampler: config.sampler,
+      redactor: config.redact ? createRedactor(config.redact, onDiagnostic) : undefined,
     };
 
     // Each signal is independent: a host may export logs, traces, or both, and
@@ -98,7 +108,7 @@ export const createObservability = (overrides: ObservabilityConfig): Observabili
     const tracerProvider = buildTracerProvider(providerOptions);
 
     if (!provider && !tracerProvider) {
-      onDiagnostic('warn', 'no exporters configured — export is off');
+      onDiagnostic('warn', 'no exporters or span processors configured — export is off');
       return;
     }
 
@@ -112,16 +122,29 @@ export const createObservability = (overrides: ObservabilityConfig): Observabili
       setRegistered(ID_GENERATOR_KEY, tracerProvider.idGenerator);
       // Also makes the global `trace.getTracer()` live, which is how leaf
       // packages emit spans without depending on this one.
-      trace.setGlobalTracerProvider(tracerProvider.provider);
+      if (!trace.setGlobalTracerProvider(tracerProvider.provider)) {
+        // The API takes one registration per process. When something else got
+        // there first, `withSpan` still exports through this pipeline, but
+        // spans from libraries — the AI SDK's among them — go to that other
+        // provider. Silent, it reads as "the library emits nothing".
+        onDiagnostic(
+          'warn',
+          'a global tracer provider was already registered — spans that libraries ' +
+            'emit through trace.getTracer() will not reach this pipeline'
+        );
+      }
     }
 
     // Reported on SUCCESS, not only on failure. Silence that means "healthy" is
     // indistinguishable from silence that means "never initialised".
     const targets = config.exporters.map((t) => `${t.signal}→${t.url}`).join(', ');
+    const extras =
+      (config.spanProcessors?.length ? ` spanProcessors=${config.spanProcessors.length}` : '') +
+      (config.redact ? ' redact=on' : '');
     onDiagnostic(
       'info',
       `ready: service=${config.serviceName} version=${config.serviceVersion} ` +
-        `env=${config.environment} level=${minLevel} targets=[${targets}]`
+        `env=${config.environment} level=${minLevel} targets=[${targets}]${extras}`
     );
   };
 
@@ -157,7 +180,7 @@ export const createObservability = (overrides: ObservabilityConfig): Observabili
    * detail available, not the signal itself.
    */
   const resolveTracer = (): Tracer | undefined =>
-    getRegistered<BasicTracerProvider>(TRACER_PROVIDER_KEY)?.getTracer(TRACER_SCOPE);
+    getRegistered<TracerProvider>(TRACER_PROVIDER_KEY)?.getTracer(TRACER_SCOPE);
 
   init();
 
@@ -181,18 +204,41 @@ export const createObservability = (overrides: ObservabilityConfig): Observabili
   const withSpan = createSpanRunner(spanRunnerOptions);
   const recordSpan = createSpanRecorder(spanRunnerOptions);
 
+  /**
+   * Drain everything now, and resolve once it is sent or `flushTimeoutMs` has
+   * passed — whichever comes first. Never rejects.
+   *
+   * Self-flushing covers ordinary requests. This is for the places where
+   * background work is not enough because the caller must not move on until
+   * telemetry is out: the end of a Cloudflare Workflow step (a replayed step
+   * never runs its body again, so anything still queued is lost), the end of a
+   * script, a test asserting on what was exported.
+   */
   const flush = async (): Promise<void> => {
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const timedOut = new Promise<void>((resolve) => {
+      timer = setTimeout(resolve, flushTimeoutMs);
+    });
+    // The SDK is told the same budget, so an exporter stuck on a slow
+    // destination gives up instead of holding a request the race already
+    // abandoned.
+    const options = { timeoutMillis: flushTimeoutMs };
     try {
       await Promise.race([
         Promise.allSettled([
-          getRegistered<LoggerProvider>(LOGGER_PROVIDER_KEY)?.forceFlush(),
-          getRegistered<BasicTracerProvider>(TRACER_PROVIDER_KEY)?.forceFlush(),
+          getRegistered<LoggerProvider>(LOGGER_PROVIDER_KEY)?.forceFlush(options),
+          getRegistered<TracerProvider>(TRACER_PROVIDER_KEY)?.forceFlush(options),
           config.onFlush?.(),
         ]),
-        new Promise<void>((resolve) => setTimeout(resolve, flushTimeoutMs)),
+        timedOut,
       ]);
     } catch {
       // Never break the host for telemetry.
+    } finally {
+      // Cleared, or a finished flush would still hold a Node process open for
+      // the rest of the timeout — a script would hang for three seconds on
+      // exit for no reason.
+      clearTimeout(timer);
     }
   };
 
@@ -213,7 +259,7 @@ export const createObservability = (overrides: ObservabilityConfig): Observabili
     flush,
     shutdown: async (): Promise<void> => {
       const provider = getRegistered<LoggerProvider>(LOGGER_PROVIDER_KEY);
-      const tracerProvider = getRegistered<BasicTracerProvider>(TRACER_PROVIDER_KEY);
+      const tracerProvider = getRegistered<TracerProvider>(TRACER_PROVIDER_KEY);
       if (!provider && !tracerProvider) return;
       try {
         // Settled, not `all`: one provider failing to drain must not strand the
@@ -230,6 +276,6 @@ export const createObservability = (overrides: ObservabilityConfig): Observabili
     isEnabled: () =>
       enabled &&
       (getRegistered<LoggerProvider>(LOGGER_PROVIDER_KEY) !== undefined ||
-        getRegistered<BasicTracerProvider>(TRACER_PROVIDER_KEY) !== undefined),
+        getRegistered<TracerProvider>(TRACER_PROVIDER_KEY) !== undefined),
   };
 };

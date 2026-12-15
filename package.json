@@ -1,6 +1,6 @@
 {
   "name": "@er1c/observability",
-  "version": "1.0.2",
+  "version": "2.0.0",
   "description": "Vendor- and platform-agnostic OpenTelemetry pipeline for logs and traces. Batched export that survives serverless freezes, with every vendor and platform concern behind a seam.",
   "keywords": [
     "opentelemetry",
@@ -12,7 +12,9 @@
     "serverless",
     "nextjs",
     "vercel",
-    "posthog"
+    "posthog",
+    "cloudflare",
+    "workers"
   ],
   "license": "MIT",
   "author": "Erik Dvorcak",
@@ -27,10 +29,13 @@
   "type": "module",
   "sideEffects": false,
   "engines": {
-    "node": ">=20"
+    "node": ">=22.15"
   },
   "files": [
     "dist",
+    "docs",
+    "skills",
+    "agents",
     "README.md",
     "LICENSE",
     "CHANGELOG.md"
@@ -82,6 +87,16 @@
         "default": "./dist/adapters/noop.cjs"
       }
     },
+    "./adapters/cloudflare": {
+      "import": {
+        "types": "./dist/adapters/cloudflare.d.ts",
+        "default": "./dist/adapters/cloudflare.js"
+      },
+      "require": {
+        "types": "./dist/adapters/cloudflare.d.cts",
+        "default": "./dist/adapters/cloudflare.cjs"
+      }
+    },
     "./presets/posthog": {
       "import": {
         "types": "./dist/presets/posthog.d.ts",
@@ -112,6 +127,16 @@
         "default": "./dist/presets/vercel.cjs"
       }
     },
+    "./presets/cloudflare": {
+      "import": {
+        "types": "./dist/presets/cloudflare.d.ts",
+        "default": "./dist/presets/cloudflare.js"
+      },
+      "require": {
+        "types": "./dist/presets/cloudflare.d.cts",
+        "default": "./dist/presets/cloudflare.cjs"
+      }
+    },
     "./trace-ids": {
       "import": {
         "types": "./dist/trace-ids.d.ts",
@@ -126,23 +151,24 @@
   },
   "scripts": {
     "build": "tsup",
-    "typecheck": "tsc --noEmit -p tsconfig.build.json",
-    "test": "vitest run",
+    "typecheck": "tsc --noEmit -p tsconfig.build.json && tsc --noEmit -p test/workerd/tsconfig.json && tsc --noEmit -p examples/tsconfig.json && tsc --noEmit -p examples/cloudflare/tsconfig.json && tsc --noEmit -p examples/browser/tsconfig.json",
+    "test": "pnpm run test:node && pnpm run test:workerd",
+    "test:node": "vitest run",
+    "test:workerd": "vitest run -c vitest.workerd.config.mts",
     "lint:publish": "publint && attw --pack .",
     "prepublishOnly": "pnpm run typecheck && pnpm run test && pnpm run build"
   },
   "dependencies": {
-    "@opentelemetry/api": "^1.9.0",
-    "@opentelemetry/api-logs": "^0.211.0",
-    "@opentelemetry/context-async-hooks": "^2.5.0",
-    "@opentelemetry/exporter-logs-otlp-http": "^0.211.0",
-    "@opentelemetry/exporter-trace-otlp-http": "^0.211.0",
-    "@opentelemetry/resources": "^2.5.0",
-    "@opentelemetry/sdk-logs": "^0.211.0",
-    "@opentelemetry/sdk-trace-base": "^2.5.0",
+    "@opentelemetry/context-async-hooks": "^3.1.2",
+    "@opentelemetry/exporter-logs-otlp-http": "^0.302.0",
+    "@opentelemetry/exporter-trace-otlp-http": "^0.302.0",
+    "@opentelemetry/resources": "^3.1.2",
+    "@opentelemetry/sdk-logs": "^3.1.2",
+    "@opentelemetry/sdk-trace": "^3.1.2",
     "@opentelemetry/semantic-conventions": "^1.39.0"
   },
   "peerDependencies": {
+    "@opentelemetry/api": "^1.10.0",
     "@vercel/functions": ">=2",
     "next": ">=15"
   },
@@ -156,9 +182,16 @@
   },
   "devDependencies": {
     "@arethetypeswrong/cli": "^0.18.5",
+    "@cloudflare/vitest-plugin": "1.11.3",
+    "@cloudflare/workers-types": "^5.20261214.1",
+    "@opentelemetry/api": "^1.10.0",
+    "@opentelemetry/core": "^3.1.2",
+    "@posthog/ai": "8.24.9",
     "@types/node": "^24.9.1",
     "@vercel/functions": "^3.3.5",
     "next": "^16.1.1",
+    "otel-api-1-9": "npm:@opentelemetry/api@1.9.1",
+    "posthog-js": "^1.462.0",
     "publint": "^0.3.24",
     "tsup": "^8.5.1",
     "typescript": "^5.9.3",
@@ -186,6 +219,12 @@
       ],
       "trace-ids": [
         "./dist/trace-ids.d.ts"
+      ],
+      "adapters/cloudflare": [
+        "./dist/adapters/cloudflare.d.ts"
+      ],
+      "presets/cloudflare": [
+        "./dist/presets/cloudflare.d.ts"
       ]
     }
   },

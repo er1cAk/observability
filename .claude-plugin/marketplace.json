@@ -1,0 +1,12 @@
+{
+  "name": "er1c-observability",
+  "description": "Claude Code plugin for @er1c/observability",
+  "owner": { "name": "Erik Dvorcak" },
+  "plugins": [
+    {
+      "name": "observability",
+      "source": "./",
+      "description": "Skill and review agent for instrumenting services with @er1c/observability"
+    }
+  ]
+}

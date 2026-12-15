@@ -7,36 +7,44 @@ freezes the moment it responds is, and that is what this package exists for. Eve
 vendor and platform concern is a parameter, so the core knows nothing about your
 host, your exporter, or your cloud.
 
+**Start here: [Getting started](docs/getting-started.md)** (install, one
+configuration file, environment variables, wiring, verification), then the
+[documentation](docs/README.md) in order.
+
 ```bash
-npm i @er1c/observability
+npm i @er1c/observability @opentelemetry/api
 ```
+
+`@opentelemetry/api` is a peer dependency: the pipeline registers itself on
+the API's globals, so it must be your app's copy, not a private one.
 
 ## Scope
 
 Read this before adopting — the boundaries are deliberate, not provisional.
 
-|               |                                                                                                                      |
-| ------------- | -------------------------------------------------------------------------------------------------------------------- |
-| **Signals**   | Logs and traces. **Metrics are not implemented** — a metrics target is a type error, not a silent no-op.             |
-| **Runtime**   | **Node 20+ only.** Trace context nesting needs `async_hooks`, so edge, workerd and browser runtimes are unsupported. |
-| **Transport** | OTLP over HTTP. Any OTLP-compatible backend works; presets exist for convenience, not lock-in.                       |
-| **Instances** | One pipeline per process. Providers are registered globally, as OTel intends.                                        |
+|               |                                                                                                                                                                                          |
+| ------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **Signals**   | Logs and traces. **Metrics are not implemented** — a metrics target is a type error, not a silent no-op.                                                                                 |
+| **Runtime**   | **Node 22.15+**, and **Cloudflare Workers (workerd) with Node.js compatibility**. Trace nesting needs `AsyncLocalStorage`; browsers and other edge runtimes lack it and are unsupported. |
+| **Transport** | OTLP over HTTP. Any OTLP-compatible backend works; presets exist for convenience, not lock-in.                                                                                           |
+| **Instances** | One pipeline per process (per isolate on Workers). Providers are registered globally, as OTel intends.                                                                                   |
+| **OTel SDK**  | JS SDK 3.x (`@opentelemetry/sdk-trace`, `sdk-logs` 3.x) and API 1.10+. See [Upgrading from 1.x](#upgrading-from-1x).                                                                     |
 
 ## Quickstart
 
 ```ts
-import { createObservability } from '@er1c/observability';
+// src/observability.ts — the one configuration module
+import { createObservability, optionsFromEnv } from '@er1c/observability';
 import { nodePreset } from '@er1c/observability/presets/node';
 
 export const observability = createObservability({
-  serviceName: 'my-api',
   ...nodePreset(),
-  exporters: [
-    { signal: 'logs', url: 'https://otlp.example.com/v1/logs' },
-    { signal: 'traces', url: 'https://otlp.example.com/v1/traces' },
-  ],
+  // OTEL_EXPORTER_OTLP_ENDPOINT, OTEL_EXPORTER_OTLP_HEADERS, OTEL_SERVICE_NAME, …
+  ...optionsFromEnv(process.env, { serviceName: 'my-api' }),
 });
+```
 
+```ts
 const log = observability.createLogger('checkout');
 log.info('order placed', { order_id: 'o_123' }); // `log.log` is the same call
 
@@ -49,6 +57,23 @@ await observability.withSpan('charge-card', async (record) => {
 
 Call `createObservability` **once**, at your process entry point — `instrumentation.ts`
 in Next.js, or wherever your server starts.
+
+## Documentation
+
+Read in this order ([index](docs/README.md)):
+
+1. [Getting started](docs/getting-started.md): install, one configuration
+   file, environment variables and secrets, wiring, verification
+2. [Server side](docs/server.md): Next.js, plain Node, Vercel, Cloudflare
+   Workers (fetch, queue, cron, Workflows); logs, spans, errors, redaction,
+   PostHog LLM analytics
+3. [Client side](docs/client.md): the browser's session and trace on server
+   spans, and consent
+4. [Across async boundaries](docs/async.md): queues, Workflows, cron
+5. [Troubleshooting](docs/troubleshooting.md)
+
+For coding agents: [docs/agents.md](docs/agents.md). Complete, type-checked
+examples: [`examples/`](examples).
 
 ## Flushing — the part everyone gets wrong
 
@@ -63,11 +88,16 @@ record is emitted, through whatever mechanism you supply as
 ```ts
 import { vercelScheduler } from '@er1c/observability/adapters/vercel'; // waitUntil
 import { nextScheduler } from '@er1c/observability/adapters/next'; // after()
+import { cloudflareScheduler } from '@er1c/observability/adapters/cloudflare'; // waitUntil
 import { noopScheduler } from '@er1c/observability/adapters/noop'; // long-lived process
 ```
 
 Getting this wrong does not throw. It loses data quietly, which is why the
 package owns it rather than leaving it to each call site.
+
+Where the caller must not move on before telemetry is out — the end of a
+Cloudflare Workflow step, a script, a test — `await observability.flush()`. It
+resolves when everything is sent or after `flushTimeoutMs`, and never rejects.
 
 ## Seams
 
@@ -84,6 +114,9 @@ function you supply:
 | `onFlush`                | Anything else to drain alongside — a vendor SDK with its own queue |
 | `urlGuard`               | Refuse destinations, e.g. for data residency                       |
 | `traceFilter`            | Which spans are worth paying for                                   |
+| `sampler`                | Which new traces are recorded (a ratio, for example)               |
+| `spanProcessors`         | Your own processors, fed every exported span (PostHog LLM, …)      |
+| `redact`                 | What must never leave, rewritten on every span and log record      |
 
 `onDiagnostic` is worth wiring on day one. Telemetry that cannot report its own
 health is undebuggable, and silence that means "healthy" is indistinguishable from
@@ -119,20 +152,28 @@ functions returning config — use one, compose several, or write your own.
 ```ts
 import { nodePreset } from '@er1c/observability/presets/node'; // console mirroring
 import { vercelPreset } from '@er1c/observability/presets/vercel'; // env, build id, scheduler
+import { cloudflarePreset } from '@er1c/observability/presets/cloudflare'; // scheduler, version, no mirror
 import { posthogExporters, hostSuffixGuard } from '@er1c/observability/presets/posthog';
 ```
 
-## Tracing work that spans processes
+## Upgrading from 1.x
 
-A workflow re-entered from the top at every step boundary cannot propagate
-ambient context. If the work already has a UUID, derive the trace identity from
-it and every invocation joins one trace with nothing to pass around:
+2.0 moves to the OpenTelemetry JS SDK 3.x. The package's own API is unchanged;
+what changes is around it.
 
-```ts
-import { traceIdFromUuid } from '@er1c/observability/trace-ids';
-
-await observability.withSpan('step', run, { traceFrom: jobId });
-```
+- **`@opentelemetry/api` is a peer dependency, `^1.10.0`.** Install it in the
+  app. SDK 3.x requires API 1.10; SDK 2.x refuses it, so 1.x of this package
+  could not be installed next to an app on API 1.10.
+- **Node 22.15+**, the SDK 3.x floor (Node 20 is end-of-life).
+- **Types** come from `@opentelemetry/sdk-trace` instead of
+  `@opentelemetry/sdk-trace-base`. If you import `ReadableSpan` for a
+  `traceFilter.ignoreSpan` predicate, change the import.
+- **Bundlers** must support `package.json` `imports` (webpack 5.54+, any
+  current Vite, esbuild or Wrangler): the SDK selects its Node or non-Node
+  build through `#platform`. See the SDK's
+  [3.x migration guide](https://github.com/open-telemetry/opentelemetry-js/blob/main/doc/3.x/migration-guide.md).
+- A 1.x and a 2.x copy of this package in one process keep separate
+  registries, as two majors always have.
 
 ## License
 

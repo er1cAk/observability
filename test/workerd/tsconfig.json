@@ -1,0 +1,15 @@
+{
+  "$schema": "https://json.schemastore.org/tsconfig",
+  /**
+   * Workers types for the workerd tests only. The package's own config stays
+   * free of them on purpose: they redeclare `fetch`, `Request` and friends,
+   * which would let Workers-only globals compile in code that also ships to Node.
+   */
+  "extends": "../../tsconfig.build.json",
+  "compilerOptions": {
+    "types": ["@cloudflare/workers-types", "@cloudflare/vitest-plugin/types"],
+    "noEmit": true
+  },
+  "include": ["./**/*.ts", "../../src/**/*.ts"],
+  "exclude": ["../../src/__tests__/**"]
+}

@@ -1,10 +1,10 @@
 import { SpanKind, TraceFlags, context, trace } from '@opentelemetry/api';
 import {
-  BasicTracerProvider,
+  TracerProvider,
   InMemorySpanExporter,
   SimpleSpanProcessor,
-} from '@opentelemetry/sdk-trace-base';
-import type { ReadableSpan, SpanProcessor } from '@opentelemetry/sdk-trace-base';
+} from '@opentelemetry/sdk-trace';
+import type { ReadableSpan, SpanProcessor } from '@opentelemetry/sdk-trace';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { FilteringSpanProcessor } from '../traces/filtering-processor';
@@ -20,12 +20,12 @@ const exportedNames = (exporter: InMemorySpanExporter): string[] =>
 
 describe('dropping whole traces by request path', () => {
   let exporter: InMemorySpanExporter;
-  let provider: BasicTracerProvider;
+  let provider: TracerProvider;
 
   beforeEach(() => {
     exporter = new InMemorySpanExporter();
-    provider = new BasicTracerProvider({
-      spanProcessors: [new SimpleSpanProcessor(exporter)],
+    provider = new TracerProvider({
+      spanProcessors: [new SimpleSpanProcessor({ exporter })],
       sampler: createTraceSampler({ ignorePath }),
     });
   });
@@ -124,7 +124,7 @@ describe('the drop inherits through real ambient context', () => {
   // spans — neither of them passes a context explicitly. If this regressed,
   // every child of an untraced request would start billing again.
   let exporter: InMemorySpanExporter;
-  let provider: BasicTracerProvider;
+  let provider: TracerProvider;
 
   beforeEach(() => {
     // Installs the async context manager as a side effect, exactly as it does
@@ -139,8 +139,8 @@ describe('the drop inherits through real ambient context', () => {
     });
 
     exporter = new InMemorySpanExporter();
-    provider = new BasicTracerProvider({
-      spanProcessors: [new SimpleSpanProcessor(exporter)],
+    provider = new TracerProvider({
+      spanProcessors: [new SimpleSpanProcessor({ exporter })],
       sampler: createTraceSampler({ ignorePath }),
     });
   });
@@ -177,7 +177,7 @@ describe('the drop inherits through real ambient context', () => {
 
 describe('dropping individual framework spans', () => {
   let exporter: InMemorySpanExporter;
-  let provider: BasicTracerProvider;
+  let provider: TracerProvider;
 
   /** The policy apps/web supplies, reproduced so the test exercises real rules. */
   const NEXT_PLUMBING = new Set([
@@ -196,8 +196,10 @@ describe('dropping individual framework spans', () => {
 
   beforeEach(() => {
     exporter = new InMemorySpanExporter();
-    provider = new BasicTracerProvider({
-      spanProcessors: [new FilteringSpanProcessor(new SimpleSpanProcessor(exporter), ignoreSpan)],
+    provider = new TracerProvider({
+      spanProcessors: [
+        new FilteringSpanProcessor(new SimpleSpanProcessor({ exporter }), ignoreSpan),
+      ],
     });
   });
 
@@ -260,8 +262,10 @@ describe('dropping individual framework spans', () => {
     const boom = vi.fn(() => {
       throw new Error('bad predicate');
     });
-    const local = new BasicTracerProvider({
-      spanProcessors: [new FilteringSpanProcessor(new SimpleSpanProcessor(exploding), boom)],
+    const local = new TracerProvider({
+      spanProcessors: [
+        new FilteringSpanProcessor(new SimpleSpanProcessor({ exporter: exploding }), boom),
+      ],
     });
 
     local.getTracer('app').startSpan('action.getProjects').end();
@@ -279,7 +283,7 @@ describe('dropping individual framework spans', () => {
     };
     const processor = new FilteringSpanProcessor(inner, () => true);
 
-    const plain = new BasicTracerProvider({ spanProcessors: [processor] });
+    const plain = new TracerProvider({ spanProcessors: [processor] });
     plain.getTracer('app').startSpan('anything').end();
 
     // onStart is never filtered — only the export handoff in onEnd is withheld.

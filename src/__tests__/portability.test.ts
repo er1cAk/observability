@@ -14,7 +14,15 @@ import { join } from 'node:path';
  */
 const CORE_DIRS = ['logs', 'traces', 'errors'];
 const COUPLED_DIRS = ['adapters', 'presets'];
-const FORBIDDEN = ['next', '@vercel/functions', 'posthog-node', 'posthog-js', 'inngest'];
+const FORBIDDEN = [
+  'next',
+  '@vercel/functions',
+  'cloudflare:workers',
+  '@posthog/ai',
+  'posthog-node',
+  'posthog-js',
+  'inngest',
+];
 
 const srcRoot = join(__dirname, '..');
 
@@ -67,15 +75,16 @@ describe('package portability', () => {
   });
 
   /**
-   * The package is Node-only, and this is the reason why.
+   * Why the package runs on Node and on workerd with `nodejs_compat`, and on
+   * nothing else.
    *
-   * `AsyncLocalStorageContextManager` needs `async_hooks`, which edge, workerd
-   * and browser runtimes do not have. That is a deliberate boundary rather than
-   * an oversight, but it is only honest if it is also contained: were the import
-   * to spread beyond the trace pipeline, a host that uses logs alone would start
-   * failing on edge for no reason it could see.
+   * `AsyncLocalStorageContextManager` needs `node:async_hooks`. Node has it;
+   * workerd provides it under `nodejs_compat`; browsers and other edge runtimes
+   * do not. That boundary is deliberate, but it is only honest if it is also
+   * contained: were the import to spread beyond the trace pipeline, a host that
+   * uses logs alone would start failing where it need not.
    */
-  it('confines the Node-only context manager to the trace pipeline', () => {
+  it('confines the async_hooks context manager to the trace pipeline', () => {
     const importers = coreFiles.filter((file) =>
       /from '@opentelemetry\/context-async-hooks'/.test(readFileSync(file, 'utf8'))
     );
@@ -92,10 +101,10 @@ describe('package portability', () => {
       expect(readdirSync(join(srcRoot, dir)).some((f) => f.endsWith('.ts'))).toBe(true);
     }
     expect(readdirSync(join(srcRoot, 'adapters'))).toEqual(
-      expect.arrayContaining(['vercel.ts', 'next.ts', 'noop.ts'])
+      expect.arrayContaining(['vercel.ts', 'next.ts', 'noop.ts', 'cloudflare.ts'])
     );
     expect(readdirSync(join(srcRoot, 'presets'))).toEqual(
-      expect.arrayContaining(['posthog.ts', 'node.ts', 'vercel.ts'])
+      expect.arrayContaining(['posthog.ts', 'node.ts', 'vercel.ts', 'cloudflare.ts'])
     );
   });
 });

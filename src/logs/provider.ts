@@ -21,7 +21,9 @@ import { ATTR_SERVICE_NAME, ATTR_SERVICE_VERSION } from '@opentelemetry/semantic
  */
 import { ATTR_DEPLOYMENT_ENVIRONMENT_NAME } from '@opentelemetry/semantic-conventions/incubating';
 
+import { RedactingLogRecordProcessor } from './redacting-processor';
 import { SelfFlushingLogRecordProcessor } from './self-flushing-processor';
+import type { Redactor } from '../redaction';
 import type { DiagnosticHandler, ExporterTarget, ScheduleBackgroundWork } from '../types';
 
 interface BuildProviderOptions {
@@ -31,6 +33,8 @@ interface BuildProviderOptions {
   targets: ExporterTarget[];
   scheduleBackgroundWork: ScheduleBackgroundWork;
   onDiagnostic: DiagnosticHandler;
+  /** Rewrites every record before any exporter sees it. */
+  redactor?: Redactor;
 }
 
 /**
@@ -63,18 +67,23 @@ export const buildLoggerProvider = (options: BuildProviderOptions): LoggerProvid
   const logTargets = options.targets.filter((target) => target.signal === 'logs');
   if (logTargets.length === 0) return undefined;
 
-  const processors = logTargets.map((target) => {
-    const exporter = withFailureReporting(
-      new OTLPLogExporter({ url: target.url, headers: target.headers }),
-      options.onDiagnostic
-    );
+  const exporting = logTargets.map(
+    (target) =>
+      // Batched for efficiency; self-flushing (below) for reliability.
+      new BatchLogRecordProcessor({
+        exporter: withFailureReporting(
+          new OTLPLogExporter({ url: target.url, headers: target.headers }),
+          options.onDiagnostic
+        ),
+      })
+  );
 
-    // Batched for efficiency, self-flushing for reliability.
-    return new SelfFlushingLogRecordProcessor(
-      new BatchLogRecordProcessor(exporter),
-      options.scheduleBackgroundWork
-    );
-  });
+  // One self-flushing layer over every target, so an invocation schedules one
+  // drain however many destinations it writes to.
+  const processor = new SelfFlushingLogRecordProcessor(
+    new RedactingLogRecordProcessor(exporting, options.redactor),
+    options.scheduleBackgroundWork
+  );
 
   return new LoggerProvider({
     resource: resourceFromAttributes({
@@ -82,6 +91,6 @@ export const buildLoggerProvider = (options: BuildProviderOptions): LoggerProvid
       [ATTR_SERVICE_VERSION]: options.serviceVersion,
       [ATTR_DEPLOYMENT_ENVIRONMENT_NAME]: options.environment,
     }),
-    processors,
+    processors: [processor],
   });
 };
