@@ -15,7 +15,10 @@ export default defineConfig({
       miniflare: {
         compatibilityDate: '2026-12-01',
         compatibilityFlags: ['nodejs_compat'],
-        bindings: { COLLECTOR_URL: inject<string>('collectorUrl') },
+        bindings: {
+          COLLECTOR_URL: inject<string>('collectorUrl'),
+          OTEL_EXPORTER_OTLP_ENDPOINT: inject<string>('collectorUrl'),
+        },
         workflows: { STEPS: { name: 'steps', className: 'Steps' } },
         queueConsumers: { jobs: {} },
       },

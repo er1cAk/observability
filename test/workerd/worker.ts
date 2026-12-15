@@ -11,13 +11,16 @@
 import { WorkflowEntrypoint } from 'cloudflare:workers';
 import type { WorkflowEvent, WorkflowStep } from 'cloudflare:workers';
 
-import { createObservability } from '../../src/index';
+import { createObservability, optionsFromEnv } from '../../src/index';
 import type { Observability } from '../../src/index';
 import { flushAfter } from '../../src/adapters/cloudflare';
 import { cloudflarePreset } from '../../src/presets/cloudflare';
 
 export interface Env {
+  /** The fake collector, for the test's own control calls. */
   COLLECTOR_URL: string;
+  /** The same URL as the standard variable, read by optionsFromEnv. */
+  OTEL_EXPORTER_OTLP_ENDPOINT: string;
   STEPS: Workflow;
 }
 
@@ -28,13 +31,10 @@ let observability: Observability | undefined;
 /** Built on first use: `env` only exists inside an invocation. */
 export const getObservability = (env: Env): Observability =>
   (observability ??= createObservability({
-    serviceName: 'workerd-test',
     ...cloudflarePreset({ environment: 'test' }),
     onDiagnostic: () => {},
-    exporters: [
-      { signal: 'traces', url: `${env.COLLECTOR_URL}/v1/traces` },
-      { signal: 'logs', url: `${env.COLLECTOR_URL}/v1/logs` },
-    ],
+    // Bindings, not process.env: the Workers path of the helper.
+    ...optionsFromEnv(env, { serviceName: 'workerd-test' }),
     redact: { text: (value) => value.replaceAll(SECRET, ':token') },
   }));
 

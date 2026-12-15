@@ -1,5 +1,5 @@
 import { SpanKind } from '@opentelemetry/api';
-import type { Attributes, Context } from '@opentelemetry/api';
+import type { Attributes, Context, Link } from '@opentelemetry/api';
 import { ParentBasedSampler, SamplingDecision } from '@opentelemetry/sdk-trace';
 import type { Sampler, SamplingResult } from '@opentelemetry/sdk-trace';
 import { ATTR_HTTP_ROUTE } from '@opentelemetry/semantic-conventions';
@@ -29,7 +29,12 @@ const readPath = (attributes: Attributes): string | undefined => {
 
 export interface TraceSamplerOptions {
   /** Returns true for request paths whose traces should never be exported. */
-  ignorePath: (path: string) => boolean;
+  ignorePath?: (path: string) => boolean;
+  /**
+   * Decides root spans that `ignorePath` lets through — a ratio sampler, for
+   * example. Absent means record them all.
+   */
+  root?: Sampler;
 }
 
 /**
@@ -64,26 +69,32 @@ export const createTraceSampler = (options: TraceSamplerOptions): Sampler => {
     // underscore-prefixed: a trailing unused argument trips the lint rule, and
     // an implementation may take fewer parameters than the interface declares.
     shouldSample: (
-      _context: Context,
-      _traceId: string,
-      _spanName: string,
+      context: Context,
+      traceId: string,
+      spanName: string,
       spanKind: SpanKind,
-      attributes: Attributes
+      attributes: Attributes,
+      links: Link[]
     ): SamplingResult => {
+      const delegate = (): SamplingResult =>
+        options.root
+          ? options.root.shouldSample(context, traceId, spanName, spanKind, attributes, links)
+          : RECORD;
+
       // Only inbound requests carry a route worth denylisting. Restricting to
       // SERVER keeps a client span that happens to carry `http.target` — an
       // outbound call to our own `/` — from taking its whole trace down.
-      if (spanKind !== SpanKind.SERVER) return RECORD;
+      if (!options.ignorePath || spanKind !== SpanKind.SERVER) return delegate();
 
       const path = readPath(attributes);
       // No path attribute means this is not an HTTP root at all: the synthetic
       // roots `recordSpan({ asRoot })` emits for workflow runs land here, and
       // dropping those would delete exactly the traces worth keeping.
-      if (path === undefined) return RECORD;
+      if (path === undefined) return delegate();
 
-      return options.ignorePath(path) ? DROP : RECORD;
+      return options.ignorePath(path) ? DROP : delegate();
     },
-    toString: () => 'MatchigPathSampler',
+    toString: () => `IgnorePathSampler{${options.root?.toString() ?? 'AlwaysOn'}}`,
   };
 
   /**

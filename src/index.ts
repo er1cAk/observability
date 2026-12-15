@@ -17,6 +17,8 @@ import type { LogContext, Observability, ObservabilityConfig } from './types';
 
 export { DEFAULT_CONFIG, resolveConfig } from './config';
 export { parseLogLevel } from './severity';
+export { optionsFromEnv } from './env';
+export type { EnvSource, OptionsFromEnv } from './env';
 export { deriveTraceIdentity, rootSpanIdFromTraceId, traceIdFromUuid } from './traces/trace-ids';
 export type {
   AttributeRecorder,
@@ -63,6 +65,8 @@ export const createObservability = (overrides: ObservabilityConfig): Observabili
   let providerMissingWarned = false;
 
   const init = (): void => {
+    for (const problem of config.configErrors ?? []) onDiagnostic('error', `config: ${problem}`);
+
     if (!enabled) {
       onDiagnostic('info', 'disabled by configuration — export is off');
       return;
@@ -94,6 +98,7 @@ export const createObservability = (overrides: ObservabilityConfig): Observabili
       onDiagnostic,
       traceFilter: config.traceFilter,
       spanProcessors: config.spanProcessors,
+      sampler: config.sampler,
       redactor: config.redact ? createRedactor(config.redact, onDiagnostic) : undefined,
     };
 

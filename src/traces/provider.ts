@@ -3,7 +3,7 @@ import { AsyncLocalStorageContextManager } from '@opentelemetry/context-async-ho
 import { OTLPTraceExporter } from '@opentelemetry/exporter-trace-otlp-http';
 import { resourceFromAttributes } from '@opentelemetry/resources';
 import { BatchSpanProcessor, TracerProvider } from '@opentelemetry/sdk-trace';
-import type { SpanExporter, SpanProcessor } from '@opentelemetry/sdk-trace';
+import type { Sampler, SpanExporter, SpanProcessor } from '@opentelemetry/sdk-trace';
 import { ATTR_SERVICE_NAME, ATTR_SERVICE_VERSION } from '@opentelemetry/semantic-conventions';
 // `/incubating` for the reason spelled out in ../logs/provider.ts:
 // `deployment.environment.name` only reached the stable root export in
@@ -36,6 +36,8 @@ interface BuildTracerProviderOptions {
   spanProcessors?: readonly SpanProcessor[];
   /** Rewrites every finished span before any exporter or host processor sees it. */
   redactor?: Redactor;
+  /** Decides root spans; parent-based and `ignorePath` stay around it. */
+  sampler?: Sampler;
 }
 
 /**
@@ -142,6 +144,7 @@ export const buildTracerProvider = (
   const idGenerator = new OverridableIdGenerator();
 
   const ignorePath = options.traceFilter?.ignorePath;
+  const rootSampler = options.sampler;
 
   const provider = new TracerProvider({
     resource: resourceFromAttributes({
@@ -151,10 +154,13 @@ export const buildTracerProvider = (
     }),
     spanProcessors: [new SelfFlushingSpanProcessor(filtered, options.scheduleBackgroundWork)],
     idGenerator,
-    // Left undefined when the host declares no paths, so the SDK keeps its own
+    // Left undefined when the host declares neither paths nor a sampler, so the
+    // SDK keeps its own
     // default (ParentBased(AlwaysOn)) rather than this package inventing a
     // sampling policy.
-    ...(ignorePath ? { sampler: createTraceSampler({ ignorePath }) } : {}),
+    ...(ignorePath || rootSampler
+      ? { sampler: createTraceSampler({ ignorePath, root: rootSampler }) }
+      : {}),
   });
 
   return { provider, idGenerator };

@@ -5,24 +5,18 @@
  */
 import { createObservability } from '@er1c/observability';
 import { nodePreset } from '@er1c/observability/presets/node';
-import { posthogExporters } from '@er1c/observability/presets/posthog';
 import { vercelPreset } from '@er1c/observability/presets/vercel';
 
 import { browserIdsFrom } from '../shared/browser-ids';
-import { redact } from '../shared/redaction';
+import { observabilityOptions } from '../shared/observability.config';
 import { continueTrace } from '../shared/trace-context';
 
 // Module scope: one pipeline per function instance, reused across requests.
 const observability = createObservability({
-  serviceName: 'readings-api',
   ...nodePreset(),
   ...vercelPreset(),
-  exporters: posthogExporters({
-    host: 'https://eu.i.posthog.com',
-    apiKey: process.env.POSTHOG_PROJECT_TOKEN ?? '',
-    signals: ['logs', 'traces'],
-  }),
-  redact,
+  // After the preset: OTEL_* variables win over the preset's guesses.
+  ...observabilityOptions(process.env, 'readings-api'),
 });
 
 export async function GET(request: Request): Promise<Response> {

@@ -1,5 +1,5 @@
 import type { SeverityNumber } from '@opentelemetry/api';
-import type { ReadableSpan, SpanProcessor } from '@opentelemetry/sdk-trace';
+import type { ReadableSpan, Sampler, SpanProcessor } from '@opentelemetry/sdk-trace';
 
 /** Severity levels this package understands, lowest first. */
 export type LogLevel = 'debug' | 'info' | 'warn' | 'error';
@@ -216,6 +216,23 @@ export interface ObservabilityConfig {
   spanProcessors?: SpanProcessor[];
   /** Rewrites every span and log record before export. See `Redaction`. */
   redact?: Redaction;
+  /**
+   * Decides whether a new trace is recorded — a `TraceIdRatioBasedSampler`
+   * to keep a fraction, for example. Absent means every trace.
+   *
+   * It decides **root** spans only. A span with a parent follows the parent's
+   * decision, which keeps traces whole: a sampled request never loses its
+   * children, and a `traceFrom` Workflow step — whose derived parent is marked
+   * sampled — is always kept. `traceFilter.ignorePath` is applied first.
+   */
+  sampler?: Sampler;
+  /**
+   * Problems found while building this configuration, reported through
+   * `onDiagnostic` as errors when the pipeline starts. `optionsFromEnv` fills
+   * it — a malformed or missing variable should be heard at startup, not
+   * discovered as an empty dashboard a week later.
+   */
+  configErrors?: string[];
 }
 
 /**

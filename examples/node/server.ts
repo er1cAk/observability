@@ -7,19 +7,12 @@ import { createServer } from 'node:http';
 import { createObservability } from '@er1c/observability';
 import { nodePreset } from '@er1c/observability/presets/node';
 
-import { redact } from '../shared/redaction';
+import { observabilityOptions } from '../shared/observability.config';
 import { continueTrace } from '../shared/trace-context';
 
 const observability = createObservability({
-  serviceName: 'api',
-  serviceVersion: process.env.APP_VERSION,
-  environment: process.env.APP_ENV,
   ...nodePreset(),
-  exporters: [
-    { signal: 'traces', url: 'http://localhost:4318/v1/traces' },
-    { signal: 'logs', url: 'http://localhost:4318/v1/logs' },
-  ],
-  redact,
+  ...observabilityOptions(process.env, 'api'),
   // A vendor error tracker beside the OTel record, called once per Error.
   onError: (error, context) => {
     reportToErrorTracker(error, context.logger);

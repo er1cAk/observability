@@ -1,0 +1,14 @@
+# Cloudflare Workers, local development: copy to .dev.vars (gitignored), which
+# `wrangler dev` loads as bindings. In production, put secrets in with
+# `wrangler secret put <NAME>` and non-secret values under `vars` in
+# wrangler.jsonc. Full table: docs/getting-started.md#environment-variables
+
+OTEL_EXPORTER_OTLP_ENDPOINT=https://eu.i.posthog.com/i
+# secret
+OTEL_EXPORTER_OTLP_HEADERS=Authorization=Bearer%20phc_replace_me
+OTEL_SERVICE_NAME=jobs
+OTEL_RESOURCE_ATTRIBUTES=deployment.environment.name=development
+
+# PostHog LLM analytics (optional)
+# POSTHOG_PROJECT_TOKEN=phc_replace_me
+# POSTHOG_HOST=https://eu.i.posthog.com

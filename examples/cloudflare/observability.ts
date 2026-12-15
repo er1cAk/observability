@@ -1,20 +1,22 @@
 /**
- * One pipeline per isolate, built on first use from `env` (bindings exist only
- * inside an invocation). LLM spans also go to PostHog's LLM analytics, after
- * the same redaction as everything else.
+ * One pipeline per isolate, built on first use from `env`: variables and
+ * secrets are bindings that exist only inside an invocation. Everything it is
+ * configured with comes from examples/shared/observability.config.ts.
  */
 import { createObservability } from '@er1c/observability';
 import type { Observability } from '@er1c/observability';
 import { cloudflarePreset } from '@er1c/observability/presets/cloudflare';
-import { posthogExporters } from '@er1c/observability/presets/posthog';
-import { PostHogSpanProcessor } from '@posthog/ai/otel';
 
-import { redact } from '../shared/redaction';
+import { observabilityOptions } from '../shared/observability.config';
 
 export interface Env {
-  POSTHOG_HOST: string;
-  POSTHOG_PROJECT_TOKEN: string;
-  ENVIRONMENT: string;
+  // Variables (wrangler.jsonc `vars`) and secrets (`wrangler secret put`,
+  // `.dev.vars` locally). See .dev.vars.example.
+  OTEL_EXPORTER_OTLP_ENDPOINT?: string;
+  OTEL_EXPORTER_OTLP_HEADERS?: string;
+  OTEL_RESOURCE_ATTRIBUTES?: string;
+  POSTHOG_PROJECT_TOKEN?: string;
+  POSTHOG_HOST?: string;
   CF_VERSION_METADATA: WorkerVersionMetadata;
   READINGS: Queue<ReadingJob>;
   READING_WORKFLOW: Workflow<ReadingParams>;
@@ -36,23 +38,6 @@ let observability: Observability | undefined;
 
 export const getObservability = (env: Env): Observability =>
   (observability ??= createObservability({
-    serviceName: 'jobs',
-    ...cloudflarePreset({
-      versionMetadata: env.CF_VERSION_METADATA,
-      environment: env.ENVIRONMENT,
-    }),
-    exporters: posthogExporters({
-      host: env.POSTHOG_HOST,
-      apiKey: env.POSTHOG_PROJECT_TOKEN,
-      signals: ['logs', 'traces'],
-    }),
-    spanProcessors: [
-      new PostHogSpanProcessor({
-        projectToken: env.POSTHOG_PROJECT_TOKEN,
-        host: env.POSTHOG_HOST,
-        // Belt and braces: PostHog strips content too; `redact` already did.
-        privacyMode: true,
-      }),
-    ],
-    redact,
+    ...cloudflarePreset({ versionMetadata: env.CF_VERSION_METADATA }),
+    ...observabilityOptions(env, 'jobs'),
   }));

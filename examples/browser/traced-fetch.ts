@@ -12,15 +12,19 @@ const hex = (bytes: number): string =>
     b.toString(16).padStart(2, '0')
   ).join('');
 
-/** Origins that may receive the header; never a third party. */
-const TRACED_ORIGINS = new Set(['https://api.example.com']);
+/**
+ * A fetch for the given origins — your own API, from the app's public
+ * configuration; never a third party.
+ */
+export const createTracedFetch = (tracedOrigins: readonly string[]) => {
+  const traced = new Set(tracedOrigins);
+  return (input: string | URL, init: RequestInit = {}): Promise<Response> => {
+    const url = new URL(input, location.href);
+    if (!traced.has(url.origin)) return fetch(url, init);
 
-export const tracedFetch = (input: string | URL, init: RequestInit = {}): Promise<Response> => {
-  const url = new URL(input, location.href);
-  if (!TRACED_ORIGINS.has(url.origin)) return fetch(url, init);
-
-  const headers = new Headers(init.headers);
-  // version-traceid-parentid-flags; 01 = sampled.
-  headers.set('traceparent', `00-${hex(16)}-${hex(8)}-01`);
-  return fetch(url, { ...init, headers });
+    const headers = new Headers(init.headers);
+    // version-traceid-parentid-flags; 01 = sampled.
+    headers.set('traceparent', `00-${hex(16)}-${hex(8)}-01`);
+    return fetch(url, { ...init, headers });
+  };
 };
