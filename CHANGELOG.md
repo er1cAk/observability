@@ -56,6 +56,15 @@ before anything leaves the process. The package's own API is unchanged; see
   trace derived from the instance id.
 - The README documents `flush()` as the awaited flush, and the Workflow step
   pattern with `traceFrom`.
+- **Usage docs** in `docs/`: server side (Next.js, Node, Vercel, Workers),
+  client side (what the browser can send and how the server continues it,
+  consent), async boundaries (queues, Workflows, cron), troubleshooting. The
+  examples they quote live in `examples/` and are type-checked.
+- **Guidance for coding agents**: a Claude Code skill
+  (`skills/observability`), a read-only review agent
+  (`agents/observability-reviewer.md`) and `AGENTS.md`. The repository is a
+  Claude Code plugin marketplace, and the npm package ships the skill, the
+  agent and the docs.
 - A diagnostic when another global tracer provider was registered first — spans
   that libraries emit would otherwise go elsewhere without a word.
 

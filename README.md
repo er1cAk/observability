@@ -54,6 +54,21 @@ await observability.withSpan('charge-card', async (record) => {
 Call `createObservability` **once**, at your process entry point — `instrumentation.ts`
 in Next.js, or wherever your server starts.
 
+## Documentation
+
+- [Server side](docs/server.md) — Next.js, plain Node, Vercel, Cloudflare
+  Workers (fetch, queue, Workflows); logs, spans, errors, redaction, your own
+  span processors such as PostHog LLM analytics
+- [Client side](docs/client.md) — the package does not run in the browser;
+  how the browser's session and trace reach server spans, and consent
+- [Across async boundaries](docs/async.md) — queues, Workflows and step
+  functions, cron; carried `traceparent` versus a derived trace
+- [Troubleshooting](docs/troubleshooting.md)
+- [For coding agents](docs/agents.md) — a Claude Code skill and a review agent
+  that ship with this repository
+- [`examples/`](examples) — the complete files the docs quote from,
+  type-checked against the package
+
 ## Flushing — the part everyone gets wrong
 
 Batched telemetry lives in memory until the batch fills or a timer fires. A
@@ -74,19 +89,9 @@ import { noopScheduler } from '@er1c/observability/adapters/noop'; // long-lived
 Getting this wrong does not throw. It loses data quietly, which is why the
 package owns it rather than leaving it to each call site.
 
-### When the caller must wait: `flush()`
-
-Background work is enough when nothing depends on the telemetry being out by
-a certain point. Sometimes something does. `flush()` drains every processor
-now and resolves when it is sent or `flushTimeoutMs` has passed (default 3 s),
-whichever is first. It never rejects.
-
-```ts
-await observability.flush();
-```
-
-Use it at the end of a Cloudflare Workflow step (below), at the end of a
-script, and in tests that assert on what was exported.
+Where the caller must not move on before telemetry is out — the end of a
+Cloudflare Workflow step, a script, a test — `await observability.flush()`. It
+resolves when everything is sent or after `flushTimeoutMs`, and never rejects.
 
 ## Seams
 
@@ -132,164 +137,6 @@ One rule: **drop leaves, or drop whole subtrees.** A dropped span whose children
 survive orphans them — they point at a parent that was never exported, and a
 backend rendering traces as a tree may hide them entirely.
 
-## Redaction
-
-`redact` rewrites every finished span and every log record before any
-exporter — or any processor you add — receives it. There is no path out that
-skips it.
-
-```ts
-redact: {
-  // Every attribute: on spans, span events, span links and log records.
-  // Return `undefined` to drop it.
-  attribute: (key, value, site) => {
-    if (key.startsWith('gen_ai.input.') || key.startsWith('gen_ai.output.')) return undefined;
-    return typeof value === 'string' ? scrub(value) : value;
-  },
-  // Text that is not an attribute: span and event names, status messages,
-  // string log bodies.
-  text: scrub,
-}
-```
-
-Two hooks rather than one "rewrite this span" callback, because the hard part
-of redaction is coverage. A span carries text in six places, and the one most
-often missed is the error: `recordException` puts the message and stack trace
-on the `exception` **event's** attributes, and the status message repeats the
-message. Both hooks reach all of them.
-
-- **It fails closed.** A hook that throws drops the attribute (or replaces the
-  text with `[redaction failed]`) and reports once through `onDiagnostic`. A
-  filter that fails open costs money; a redactor that fails open costs the
-  thing it was meant to protect.
-- **Spans are rewritten as views.** The SDK's span object is left as recorded;
-  exporters and processors receive a copy-on-read view with the redacted
-  fields. A processor that keys state on the span object between `onStart`
-  and `onEnd` therefore sees a different object at `onEnd`.
-- **`onStart` sees the live span**, unredacted — it is still being written.
-  Exporters read spans at `onEnd` only.
-- A non-string log body (from another emitter; this package's logger only
-  writes strings) is passed through.
-
-## Your own span processors
-
-`spanProcessors` adds processors inside the pipeline, next to the package's
-OTLP exporters. PostHog's LLM analytics is the usual reason:
-
-```ts
-import { PostHogSpanProcessor } from '@posthog/ai/otel';
-
-createObservability({
-  serviceName: 'jobs',
-  exporters: posthogExporters({ host, apiKey, signals: ['logs', 'traces'] }),
-  spanProcessors: [new PostHogSpanProcessor({ projectToken: apiKey, host, privacyMode: true })],
-  redact,
-});
-```
-
-Every finished span takes one path:
-
-```
-traceFilter.ignoreSpan → redact → [ OTLP exporters…, spanProcessors… ]
-```
-
-- A span the filter drops goes **nowhere**, your processors included.
-- Your processors receive the **redacted** span.
-- They come after the package's exporters, and one throwing does not cost the
-  others their span.
-- They are **flushed with the pipeline**: by self-flushing and by `flush()`.
-  PostHog's processor batches on its own; you do not need to flush it
-  separately.
-- Processors alone are enough to build a tracer provider; no `traces` exporter
-  target is required.
-
-## Cloudflare Workers
-
-Supported on workerd with Node.js compatibility, which provides the
-`AsyncLocalStorage` (`node:async_hooks`) that span nesting needs. It is on by
-default for compatibility dates from 2026-08-04; Workers on an earlier date add
-`nodejs_compat` to `compatibility_flags`.
-
-**One pipeline per isolate, one scheduler for every request.** A Worker's
-`ExecutionContext` arrives per invocation, while the providers are built once
-and shared by every request the isolate serves. `cloudflareScheduler` therefore
-does not capture a `ctx`: it uses the runtime's `waitUntil` import from
-`cloudflare:workers`, which resolves the invocation that is current when it is
-called.
-
-```ts
-import { createObservability, type Observability } from '@er1c/observability';
-import { flushAfter } from '@er1c/observability/adapters/cloudflare';
-import { cloudflarePreset } from '@er1c/observability/presets/cloudflare';
-
-let observability: Observability | undefined;
-
-// `env` exists only inside an invocation, so the pipeline is built on first use.
-const getObservability = (env: Env): Observability =>
-  (observability ??= createObservability({
-    serviceName: 'jobs',
-    ...cloudflarePreset({ versionMetadata: env.CF_VERSION_METADATA, environment: env.ENVIRONMENT }),
-    exporters: posthogExporters({
-      host: env.POSTHOG_HOST,
-      apiKey: env.POSTHOG_KEY,
-      signals: ['logs', 'traces'],
-    }),
-  }));
-
-export default {
-  fetch: (request, env, ctx) =>
-    flushAfter(getObservability(env), ctx, () => app.fetch(request, env)),
-
-  queue: (batch, env, ctx) => flushAfter(getObservability(env), ctx, () => consume(batch, env)),
-} satisfies ExportedHandler<Env>;
-```
-
-`flushAfter` hands one full flush to `ctx.waitUntil` once the handler is done.
-Self-flushing already schedules one when the first span ends; `flushAfter`
-covers what that cannot see. An isolate serves requests concurrently and the
-scheduled drain is shared, so a request that ends while another request's
-drain is in flight can have its last spans miss it.
-
-The preset leaves console mirroring **off**. Workers Logs captures `console` on
-its own, and if Cloudflare also exports those logs to the backend this package
-exports to, every record arrives twice. Pass `mirrorToConsole: true` to see
-records in `wrangler tail`.
-
-### Workflows
-
-A Workflow instance can hibernate or be restarted mid-run, losing its
-in-memory state. When it resumes, completed steps return their stored results
-without running their bodies again, and code outside steps may run again. So
-two rules:
-
-1. **Flush inside the step, after its spans have ended.** A span still queued
-   when `step.do` returns is lost: the replay skips the code that could have
-   sent it. Background work is not enough here; await it.
-2. **Derive the trace from the instance id.** Ambient context does not survive
-   the re-entry, so every step joins one trace through `traceFrom`.
-
-```ts
-export class Reading extends WorkflowEntrypoint<Env, Params> {
-  async run(event: WorkflowEvent<Params>, step: WorkflowStep) {
-    const obs = getObservability(this.env);
-
-    const report = await step.do('read', async () => {
-      const result = await obs.withSpan('reading.read', () => read(event.payload), {
-        traceFrom: event.instanceId, // a UUID: becomes the trace id
-      });
-      await obs.flush(); // after withSpan, not inside it
-      return result;
-    });
-    // …
-  }
-}
-```
-
-Flushing _inside_ `withSpan` sends everything except that span, which has not
-ended yet. When the run finishes, `recordSpan(name, { traceFrom, asRoot: true,
-… })` emits the trace's real root, which backends that list root spans need to
-find the trace at all.
-
 ## Presets
 
 Presets hold the environment knowledge the core refuses to have. They are plain
@@ -301,20 +148,6 @@ import { vercelPreset } from '@er1c/observability/presets/vercel'; // env, build
 import { cloudflarePreset } from '@er1c/observability/presets/cloudflare'; // scheduler, version, no mirror
 import { posthogExporters, hostSuffixGuard } from '@er1c/observability/presets/posthog';
 ```
-
-## Tracing work that spans processes
-
-A workflow re-entered from the top at every step boundary cannot propagate
-ambient context. If the work already has a UUID, derive the trace identity from
-it and every invocation joins one trace with nothing to pass around:
-
-```ts
-await observability.withSpan('step', run, { traceFrom: jobId });
-```
-
-`traceIdFromUuid` (from `@er1c/observability/trace-ids`) gives the same trace
-id outside a span — to link a job row to its trace, for example. See
-[Workflows](#workflows) for the Cloudflare pattern.
 
 ## Upgrading from 1.x
 
