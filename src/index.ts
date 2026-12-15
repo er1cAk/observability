@@ -117,7 +117,17 @@ export const createObservability = (overrides: ObservabilityConfig): Observabili
       setRegistered(ID_GENERATOR_KEY, tracerProvider.idGenerator);
       // Also makes the global `trace.getTracer()` live, which is how leaf
       // packages emit spans without depending on this one.
-      trace.setGlobalTracerProvider(tracerProvider.provider);
+      if (!trace.setGlobalTracerProvider(tracerProvider.provider)) {
+        // The API takes one registration per process. When something else got
+        // there first, `withSpan` still exports through this pipeline, but
+        // spans from libraries — the AI SDK's among them — go to that other
+        // provider. Silent, it reads as "the library emits nothing".
+        onDiagnostic(
+          'warn',
+          'a global tracer provider was already registered — spans that libraries ' +
+            'emit through trace.getTracer() will not reach this pipeline'
+        );
+      }
     }
 
     // Reported on SUCCESS, not only on failure. Silence that means "healthy" is

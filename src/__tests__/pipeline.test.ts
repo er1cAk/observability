@@ -1,13 +1,13 @@
 import { createServer } from 'node:http';
 import type { AddressInfo } from 'node:net';
 
-import { SeverityNumber } from '@opentelemetry/api';
+import { SeverityNumber, logs, trace } from '@opentelemetry/api';
 import {
   InMemoryLogRecordExporter,
   LoggerProvider,
   SimpleLogRecordProcessor,
 } from '@opentelemetry/sdk-logs';
-import { InMemorySpanExporter, SimpleSpanProcessor } from '@opentelemetry/sdk-trace';
+import { InMemorySpanExporter, SimpleSpanProcessor, TracerProvider } from '@opentelemetry/sdk-trace';
 import type { ReadableSpan, SpanProcessor } from '@opentelemetry/sdk-trace';
 import { PostHogSpanProcessor } from '@posthog/ai/otel';
 import { afterEach, describe, expect, it, vi } from 'vitest';
@@ -39,6 +39,10 @@ afterEach(async () => {
   // Providers are process-global; each test starts from none.
   await observability?.shutdown();
   observability = undefined;
+  // The OTel globals accept one registration per process; without this, every
+  // test after the first would see the first test's shut-down provider.
+  trace.disable();
+  logs.disable();
 });
 
 const start = (config: Partial<ObservabilityConfig>): Observability => {
@@ -348,5 +352,44 @@ describe('flush()', () => {
     } finally {
       vi.useRealTimers();
     }
+  });
+});
+
+describe('global registration', () => {
+  it('says so when another tracer provider got there first', () => {
+    // Libraries reach a pipeline only through the global; losing that race
+    // silently reads as "the library emits nothing".
+    trace.setGlobalTracerProvider(new TracerProvider());
+    const onDiagnostic = vi.fn();
+
+    start({
+      spanProcessors: [new SimpleSpanProcessor({ exporter: new InMemorySpanExporter() })],
+      onDiagnostic,
+    });
+
+    expect(onDiagnostic).toHaveBeenCalledWith(
+      'warn',
+      expect.stringContaining('global tracer provider was already registered')
+    );
+  });
+});
+
+describe('next to a library that brings its own, older @opentelemetry/api', () => {
+  it('receives that library’s spans, nested under ours', async () => {
+    // `@ai-sdk/otel` depends on `@opentelemetry/api` 1.9.1 directly rather than
+    // as a peer, so an app on this package has two API copies. A 1.9 copy
+    // accepts a global registered by 1.10 (same major, older minor), so the
+    // AI SDK's spans land in this pipeline and find their parent.
+    const olderApi = await import('otel-api-1-9');
+    const exporter = new InMemorySpanExporter();
+    const obs = start({ spanProcessors: [new SimpleSpanProcessor({ exporter })] });
+
+    await obs.withSpan('xray.read', async () => {
+      olderApi.trace.getTracer('ai').startActiveSpan('ai.generateText', (span) => span.end());
+    });
+
+    const [ai, ours] = exporter.getFinishedSpans();
+    expect(ai?.name).toBe('ai.generateText');
+    expect(ai?.parentSpanContext?.spanId).toBe(ours?.spanContext().spanId);
   });
 });
